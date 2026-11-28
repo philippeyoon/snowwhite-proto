@@ -22,6 +22,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #start h1{font-weight:500;font-size:30px;margin:0;letter-spacing:.02em}
 #start p{color:var(--dim);margin:0;max-width:34em}
 #msg{position:fixed;top:45%;left:0;right:0;text-align:center;font-size:20px;color:var(--gold);text-shadow:0 1px 6px #000;pointer-events:none}
+#done{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:50;text-align:center;padding:24px}
+#done.show{display:flex;animation:fadeIn .3s ease}
+#done .ring{width:96px;height:96px;border-radius:50%;border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:52px;color:var(--gold);margin-bottom:22px;animation:pop .45s ease}
+#done h2{color:#fff;font-size:26px;font-weight:600;margin:0 0 10px}
+#done p{color:#ddd;font-size:15px;margin:0 0 26px;line-height:1.5}
+#done button{background:var(--gold);color:#111;border:0;border-radius:24px;padding:13px 40px;font-size:17px;font-weight:600}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 </style>
 </head>
 <body>
@@ -29,6 +37,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <canvas id="mini"></canvas>
 <div id="hud"></div>
 <div id="msg"></div>
+<div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><button id="doneOk">확인</button></div>
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
   <button data-step="all" class="on">전체</button>
@@ -188,8 +197,12 @@ function stepReg(st, P, now){
     reg.k++; reg.frames = []; reg.y = []; reg.p = []; reg.t0 = now;
     if (reg.k >= REG_STAGES.length){
       const sk = reg.skipped; reg = null;
-      msg.textContent = sk.length ? `등록 완료 (건너뜀: ${sk.join(", ")})` : "얼굴 등록 완료 (7단계)";
-      setTimeout(()=>msg.textContent="",2500);
+      msg.textContent = "";
+      $("#doneSub").innerHTML = sk.length
+        ? `${REG_STAGES.length - sk.length}/${REG_STAGES.length}단계 등록<br>건너뛴 단계: ${sk.join(", ")}<br>다시 하시려면 '자동 얼굴 등록'을 누르세요`
+        : `7단계 모두 등록되었습니다<br>이제 가이드 선을 따라 화장해 보세요`;
+      $("#done").classList.add("show");
+      if (navigator.vibrate) navigator.vibrate([80,60,80]);
     }
   }
 }
@@ -308,6 +321,7 @@ $("#go").addEventListener("click", async () => {
     requestAnimationFrame(render);
   } catch(e){ ld.textContent = "시작 실패: " + e.message + " (Chrome에서 카메라 권한을 허용했는지 확인해 주세요)"; }
 });
+$("#doneOk").addEventListener("click", () => $("#done").classList.remove("show"));
 $("#reg").addEventListener("click", () => { keys = []; ref = null; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
 document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
   step = b.dataset.step; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
