@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Mirror on the Phone · 시제품 v1.5</title>
+<style>
+/* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
+:root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+#view{width:100%;height:100%;display:block}
+#mini{position:fixed;top:12px;right:12px;width:28vw;max-width:180px;aspect-ratio:3/4;border:1px solid var(--gold);border-radius:10px;background:#000;display:none}
+#hud{position:fixed;top:12px;left:12px;font-size:12px;line-height:1.6;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;max-width:60vw}
+#hud b{color:var(--gold);font-weight:600}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.85) 30%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--gold);background:transparent;color:var(--ink);cursor:pointer}
+button.on{background:var(--gold);color:#111}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;background:var(--bg)}
+#start h1{font-weight:500;font-size:30px;margin:0;letter-spacing:.02em}
+#start p{color:var(--dim);margin:0;max-width:34em}
+#start p.ko{font-size:13px}
+#start nav.legal{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;font-size:13px}
+#start nav.legal a{color:var(--dim)}
+#msg{position:fixed;top:45%;left:0;right:0;text-align:center;font-size:20px;color:var(--gold);text-shadow:0 1px 6px #000;pointer-events:none}
+#done{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:50;text-align:center;padding:24px}
+#done.show{display:flex;animation:fadeIn .3s ease}
+#done .ring{width:96px;height:96px;border-radius:50%;border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:52px;color:var(--gold);margin-bottom:22px;animation:pop .45s ease}
+#done h2{color:#fff;font-size:26px;font-weight:600;margin:0 0 10px}
+#done p{color:#ddd;font-size:15px;margin:0 0 26px;line-height:1.5}
+#done #doneOk{background:var(--gold);color:#111;border:0;border-radius:24px;padding:13px 40px;font-size:17px;font-weight:600}
+#feel{margin:-8px 0 22px}
+#feel .q{margin:0 0 10px;color:#fff}
+#feel .fb{display:flex;gap:8px;justify-content:center}
+#feel .fb button.on{background:var(--gold);color:#111}
+#lookPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(128px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.82);border:1px solid var(--gold);border-radius:16px;padding:12px 14px;display:none;z-index:20}
+#lookPanel.show{display:block}
+#lookPick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.94);border:1px solid var(--gold);border-radius:18px;padding:16px;display:none;z-index:30}
+#lookPick.show{display:block}
+#lookPick h3{margin:0 0 10px;font-size:17px;font-weight:600}
+#lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+#lookList button{display:flex;justify-content:space-between;align-items:center;text-align:left;border-radius:14px;padding:10px 14px;min-height:56px}
+#lookList b{display:block;font-weight:600}
+#lookList small{color:var(--dim)}
+#lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px}
+#pickClose{width:100%}
+#lookPanel .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#lookPanel .name{color:var(--gold);font-size:13px;letter-spacing:.04em}
+#lookPanel .count{color:var(--dim);font-size:13px}
+#lookPanel h3{margin:4px 0 2px;font-size:18px;font-weight:600}
+#lookPanel p{margin:0 0 10px;color:#ddd;font-size:14px}
+#lookPanel #lkTip{color:var(--gold);font-size:13px;margin:-4px 0 10px}
+#lookPanel #lkTip:empty{display:none}
+#lookPanel ul{margin:0 0 10px;padding-left:18px;color:#ddd;font-size:14px}
+#lookPanel .nav{display:flex;gap:8px}
+#lookPanel .nav button{flex:1}
+#lookPanel .dots{display:flex;gap:5px;margin:6px 0 8px}
+#lookPanel .dots i{flex:1;height:3px;border-radius:2px;background:#444}
+#lookPanel .dots i.done{background:var(--gold)}
+#lookPanel .dots i.now{background:#fff}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view"></canvas></div>
+<canvas id="mini"></canvas>
+<div id="hud"></div>
+<div id="msg"></div>
+<div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="feel" hidden><p class="q">평소 혼자 할 때보다 어땠나요?</p><div class="fb"><button data-feel="faster">빨랐어요</button><button data-feel="same">비슷해요</button><button data-feel="slower">느렸어요</button></div></div><button id="doneOk">확인</button></div>
+<div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
+<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
+<div id="bar" hidden>
+  <button id="reg">자동 얼굴 등록</button>
+  <button id="look">룩 선택</button>
+  <button id="voice" aria-pressed="false">음성 끔</button>
+  <button data-step="all" class="on">전체</button>
+  <button data-step="eye">눈</button>
+  <button data-step="lip">입술</button>
+  <button data-step="cheek">볼</button>
+  <button data-step="contour">윤곽</button>
+  <button id="zoom">확대 끔</button>
+  <button id="side">확대: 화면 왼쪽</button>
+</div>
+<div id="start">
+  <h1>Mirror on the Phone</h1>
+  <p>Makeup guides drawn on your own face, step by step.<br>Your camera is processed on this device and never uploaded.</p>
+  <p class="ko">내 얼굴 위에 그려지는 단계별 메이크업 가이드. 카메라는 이 기기 안에서만 처리됩니다.</p>
+  <button id="go">Start camera · 카메라 시작</button>
+  <p id="load"></p>
+  <nav class="legal"><a href="about.html">About &amp; Pricing</a><a href="terms.html">Terms</a><a href="refund.html">Refunds</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a></nav>
+</div>
+<video id="cam" playsinline muted style="display:none"></video>
+
+<script type="module">
+{
+const VER = "0.10.14";
+const $ = s => document.querySelector(s);
+const view = $("#view"), ctx = view.getContext("2d");
+const mini = $("#mini"), mctx = mini.getContext("2d");
+const video = $("#cam"), hud = $("#hud"), msg = $("#msg");
+
+// 얼굴 특징점 번호 (MediaPipe Face Mesh)
+const LIPS = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const LID_R = [33,246,161,160,159,158,157,173,133];   // 사람 기준 오른눈 윗꺼풀 (화면 왼쪽)
+const LID_L = [263,466,388,387,386,385,384,398,362];  // 사람 기준 왼눈 윗꺼풀 (화면 오른쪽)
+const BROW_R = [70,63,105,66,107], BROW_L = [300,293,334,296,336];
+const STABLE = [10,151,9,8,168,6,197,195,5,4,1,152,234,454,33,133,362,263,127,356];
+const GUIDE_IDX = [...new Set([...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,205,425,234,454,61,291,33,263,133,362])];
+const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L]);
+
+let face, hands, step = "all", zoomOn = false, zoomSide = "L";
+let ref = null;            // 등록된 정면 얼굴 지도 (정규화 좌표)
+let keys = [];             // 각도·표정별 얼굴 지도 {name, yaw, pitch, pts, eyesClosed, mouthOpen}
+let reg = null;            // 진행 중인 자동 등록 상태
+let pitchBase = 0, jaw = 0, usedKey = "-", lastSt = {yaw:0, pitch:0};
+const REG_STAGES = [
+  {name:"정면",      say:"정면을 보고 눈을 뜬 채 가만히",   ok:s => Math.abs(s.yaw)<.06 && Math.abs(s.pitch)<.05 && s.blink<.3 && s.jaw<.15},
+  {name:"왼쪽",      say:"고개를 화면 왼쪽으로 살짝",        ok:s => s.yaw>.10 && s.yaw<.30 && s.blink<.3},
+  {name:"오른쪽",    say:"고개를 화면 오른쪽으로 살짝",      ok:s => s.yaw<-.10 && s.yaw>-.30 && s.blink<.3},
+  {name:"위",        say:"턱을 살짝 들어 위를 보세요",       ok:s => s.pitch<-.06 && Math.abs(s.yaw)<.10 && s.blink<.3},
+  {name:"아래",      say:"아래를 내려다보세요 (속눈썹 자세)", ok:s => s.pitch>.06 && Math.abs(s.yaw)<.10},
+  {name:"눈 감기",   say:"정면을 보고 눈을 감으세요",        ok:s => s.blink>.6 && Math.abs(s.yaw)<.08},
+  {name:"입 벌리기", say:"정면을 보고 입을 살짝 벌리세요",   ok:s => s.jaw>.25 && s.blink<.3 && Math.abs(s.yaw)<.08}
+];
+let out = {};              // 화면에 그리는 최종 점 (영상 픽셀 좌표)
+let lastSeen = 0, mode = "-", handBoxes = [], blink = 0;
+let crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
+
+async function loadModels(){
+  const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
+  const files = await vision.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`);
+  const mk = async (Cls, url, extra, delegate) => Cls.createFromOptions(files, {baseOptions:{modelAssetPath:url, delegate}, runningMode:"VIDEO", ...extra});
+  const faceUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  const handUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  const fOpt = {numFaces:1, outputFaceBlendshapes:true}, hOpt = {numHands:2};
+  try { face = await mk(vision.FaceLandmarker, faceUrl, fOpt, "GPU"); hands = await mk(vision.HandLandmarker, handUrl, hOpt, "GPU"); }
+  catch(e){ face = await mk(vision.FaceLandmarker, faceUrl, fOpt, "CPU"); hands = await mk(vision.HandLandmarker, handUrl, hOpt, "CPU"); }
+}
+
+// 2D 닮음변환 (회전·크기·이동) 맞추기
+function fitSim(src, dst){
+  const n = src.length; let mx=0,my=0,nx=0,ny=0;
+  for (let i=0;i<n;i++){ mx+=src[i][0]; my+=src[i][1]; nx+=dst[i][0]; ny+=dst[i][1]; }
+  mx/=n; my/=n; nx/=n; ny/=n;
+  let a=0,b=0,q=0;
+  for (let i=0;i<n;i++){ const sx=src[i][0]-mx, sy=src[i][1]-my, dx=dst[i][0]-nx, dy=dst[i][1]-ny; a+=sx*dx+sy*dy; b+=sx*dy-sy*dx; q+=sx*sx+sy*sy; }
+  const c=a/q, s=b/q;
+  return p => [c*p[0]-s*p[1] + nx-(c*mx-s*my), s*p[0]+c*p[1] + ny-(s*mx+c*my)];
+}
+// 두 눈 바깥 꼬리 기준 정규화 좌표
+function toCanon(P){
+  const a=P[33], b=P[263], cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2;
+  const ang=Math.atan2(b[1]-a[1], b[0]-a[0]), d=Math.hypot(b[0]-a[0], b[1]-a[1]);
+  const co=Math.cos(-ang), si=Math.sin(-ang);
+  return P.map(p => { const x=p[0]-cx, y=p[1]-cy; return [(x*co-y*si)/d, (x*si+y*co)/d]; });
+}
+const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
+
+function process(now){
+  const vw=video.videoWidth, vh=video.videoHeight;
+  const fr = face.detectForVideo(video, now);
+  if (frame % 2 === 0){
+    const hr = hands.detectForVideo(video, now);
+    handBoxes = (hr.landmarks||[]).map(L => {
+      let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+      for (const p of L){ const x=p.x*vw, y=p.y*vh; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
+      const px=(x1-x0)*.2, py=(y1-y0)*.2; return [x0-px, y0-py, x1+px, y1+py];
+    });
+  }
+  const L = fr.faceLandmarks && fr.faceLandmarks[0];
+  if (!L){ mode = now-lastSeen < 2000 ? "정지 (얼굴 안 보임)" : "얼굴 없음"; return; }
+  lastSeen = now;
+  const P = L.map(p => [p.x*vw, p.y*vh]);
+  const bs = fr.faceBlendshapes && fr.faceBlendshapes[0] ? fr.faceBlendshapes[0].categories : [];
+  const score = n => (bs.find(c => c.categoryName === n) || {score:0}).score;
+  blink = Math.max(score("eyeBlinkLeft"), score("eyeBlinkRight"));
+  jaw = score("jawOpen");
+  // 머리 각도 추정: 좌우(yaw)는 코끝 치우침, 상하(pitch)는 눈-코-턱 비율 (정면 기준값 대비)
+  const fw = Math.abs(P[454][0]-P[234][0]);
+  const yaw = (P[1][0] - (P[234][0]+P[454][0])/2) / fw;    // 화면(거울) 기준: +면 화면 왼쪽으로 돌림
+  const eyeY = (P[33][1]+P[263][1])/2;
+  const pitch = (P[1][1]-eyeY)/(P[152][1]-eyeY) - pitchBase;
+  const st = {yaw, pitch, blink, jaw};
+  lastSt = st;
+
+  if (reg) stepReg(st, P, now);
+
+  // 지금 각도에 가장 가까운 얼굴 지도 고르기
+  const poseKeys = keys.filter(k => !k.eyesClosed && !k.mouthOpen);
+  const nearest = poseKeys.length ? poseKeys.reduce((a,k) => Math.hypot(k.yaw-yaw,k.pitch-pitch) < Math.hypot(a.yaw-yaw,a.pitch-pitch) ? k : a) : null;
+  const closedKey = keys.find(k => k.eyesClosed), openKey = keys.find(k => k.mouthOpen);
+  const vis = STABLE.filter(i => !inBoxes(P[i]));
+  const fitter = key => {
+    if (!key || vis.length < 5) return null;
+    const T = fitSim(vis.map(i => key.pts[i]), vis.map(i => P[i]));
+    return i => T(key.pts[i]);
+  };
+  const fitPose = fitter(nearest), fitClosed = fitter(closedKey), fitOpen = fitter(openKey);
+  usedKey = nearest ? nearest.name : "-";
+
+  let anchored = false;
+  const nxt = {};
+  for (const i of GUIDE_IDX){
+    let p = P[i];
+    const hidden = inBoxes(p), closed = blink > 0.5 && EYE_SET.has(i);
+    let f = null;
+    if (closed) f = fitClosed || fitPose;                              // 눈 감음: 감은 눈 지도 우선
+    else if (hidden && LIPS.includes(i) && jaw > .2) f = fitOpen || fitPose; // 입 벌리고 가림: 벌린 입 지도
+    else if (hidden) f = fitPose;
+    if (f){ p = f(i); anchored = true; if (closed) usedKey = "눈 감기"; }
+    const o = out[i];
+    nxt[i] = o ? [o[0]+(p[0]-o[0])*.55, o[1]+(p[1]-o[1])*.55] : p;
+  }
+  out = nxt;
+  mode = anchored ? "가림 보정 (저장된 얼굴 지도 사용)" : "실시간 추적";
+}
+
+// 자동 등록: 단계마다 조건을 만족하는 프레임 8장을 모아 평균 지도로 저장 (단계당 최대 5초, 넘으면 건너뜀)
+const avg = F => F[0].map((_,i) => { let x=0,y=0; for (const f of F){ x+=f[i][0]; y+=f[i][1]; } return [x/F.length, y/F.length]; });
+function stepReg(st, P, now){
+  const S = REG_STAGES[reg.k];
+  if (reg.k === 0 && !reg.based){ // 정면 단계에서 상하 기준값을 먼저 잡음
+    const eyeY = (P[33][1]+P[263][1])/2; pitchBase = (P[1][1]-eyeY)/(P[152][1]-eyeY); st.pitch = 0; reg.based = true;
+  }
+  if (S.ok(st)){ reg.frames.push(toCanon(P)); reg.y.push(st.yaw); reg.p.push(st.pitch); }
+  if (reg.frames.length >= 8 || now - reg.t0 > 5000){
+    if (reg.frames.length >= 4){
+      const m = a => a.reduce((s,v)=>s+v,0)/a.length;
+      keys.push({name:S.name, yaw:m(reg.y), pitch:m(reg.p), pts:avg(reg.frames), eyesClosed:S.name==="눈 감기", mouthOpen:S.name==="입 벌리기"});
+      if (S.name === "정면") ref = keys[keys.length-1].pts;
+    } else reg.skipped.push(S.name);
+    reg.k++; reg.frames = []; reg.y = []; reg.p = []; reg.t0 = now;
+    if (reg.k >= REG_STAGES.length){
+      const sk = reg.skipped; reg = null;
+      msg.textContent = "";
+      $("#doneSub").innerHTML = sk.length
+        ? `${REG_STAGES.length - sk.length}/${REG_STAGES.length}단계 등록<br>건너뛴 단계: ${sk.join(", ")}<br>다시 하시려면 '자동 얼굴 등록'을 누르세요`
+        : `7단계 모두 등록되었습니다<br>이제 가이드 선을 따라 화장해 보세요`;
+      $("#done").querySelector("h2").textContent = "얼굴이 등록되었습니다"; $("#feel").hidden = true;
+      $("#done").classList.add("show");
+      if (navigator.vibrate) navigator.vibrate([80,60,80]);
+    }
+  }
+}
+
+// 화면 좌표 변환 (거울 반전 포함)
+function setCrop(){
+  const vw=video.videoWidth, vh=video.videoHeight, cw=view.width, ch=view.height, ca=cw/ch;
+  let t;
+  const region = zoomRegion();
+  if (zoomOn && region.length){
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for (const p of region){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
+    let w = Math.max(x1-x0, (y1-y0)*ca)*2.4; w = Math.min(Math.max(w, vw*.18), vw);
+    let h = w/ca; if (h > vh){ h = vh; w = h*ca; }
+    const cx=(x0+x1)/2, cy=(y0+y1)/2;
+    t = [Math.min(Math.max(cx-w/2,0), vw-w), Math.min(Math.max(cy-h/2,0), vh-h), w, h];
+  } else {
+    t = vw/vh > ca ? [(vw-vh*ca)/2, 0, vh*ca, vh] : [0, (vh-vw/ca)/2, vw, vw/ca];
+  }
+  crop = crop ? crop.map((v,k) => v + (t[k]-v)*.25) : t;
+}
+const toScr = p => [view.width - (p[0]-crop[0])/crop[2]*view.width, (p[1]-crop[1])/crop[3]*view.height];
+function zoomRegion(){
+  const g = i => out[i]; if (!out[33]) return [];
+  const rightOnScreen = zoomSide === "R"; // 화면 오른쪽 = 사람 기준 왼쪽
+  if (step === "lip") return LIPS.map(g);
+  if (step === "cheek" || step === "contour") return (rightOnScreen ? [454,425,291,263] : [234,205,61,33]).map(g);
+  return (rightOnScreen ? [...LID_L,...BROW_L] : [...LID_R,...BROW_R]).map(g);
+}
+
+const GOLD = "#d4b483";
+// ---- 룩 데이터: 얼굴 지도 점 번호 기준이라 누구 얼굴에든 맞춰 늘어나고 줄어듦 ----
+// part: brow(눈썹) liner(아이라인) shadow(섀도) blush(블러셔) lip(입술) contour(쉐딩)
+// zoom: 확대할 부위(eye/lip/cheek/contour)
+const LOOKS = {
+  // 순서 원칙: 눈썹 → 눈(연한 색 → 진한 색 → 라인) → 쉐딩 → 블러셔 → 입술
+  //  · 눈 화장을 먼저 해서 떨어진 가루를 볼 단계에서 정리
+  //  · 브러시 단계끼리 묶어 도구를 바꾸는 횟수를 줄임
+  // 방법 원칙(tip): 얇게 바르고 덧바르기, 양쪽 번갈아, 점 찍고 잇기, 윤곽 먼저
+  office_natural: {
+    name: "Office Natural", free: true, desc: "매일 출근용, 5단계 · 무료",
+    prep: ["아이브로우 펜슬(갈색)", "피치 톤 섀도", "아이라이너(갈색)", "핑크 블러셔와 브러시", "립 틴트"],
+    steps: [
+      {part:"brow",   zoom:"eye",   title:"자연스러운 눈썹", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요.",            tip:"왼쪽 조금, 오른쪽 조금 번갈아 그리면 짝짝이가 되지 않아요.", color:"rgba(120,90,65,.25)", w:.06},
+      {part:"shadow", zoom:"eye",   title:"피치 섀도",       say:"점선 안쪽에 피치 톤을 손가락으로 얇게 펴 주세요.",        tip:"한 번에 진하게 말고 얇게 한 겹. 더 바르기는 쉽고 지우기는 어려워요.", color:"rgba(235,170,140,.25)", h:.30},
+      {part:"liner",  zoom:"eye",   title:"속눈썹 라인",     say:"속눈썹 사이만 메우고, 꼬리는 빼지 않습니다.",             tip:"금색 선 위에 점을 세 개 찍고, 점끼리 이어 주세요.", color:"rgba(70,50,40,.60)", w:.010, wing:.08, lift:.15},
+      {part:"blush",  zoom:"cheek", title:"핑크 블러셔",     say:"타원 안에서만 가볍게 두드려 주세요.",                     tip:"브러시를 손등에 한 번 털고 시작하면 뭉치지 않아요.", color:"rgba(240,150,160,.25)", size:.8},
+      {part:"lip",    zoom:"lip",   title:"립 틴트",         say:"입술 안쪽에 바르고 바깥으로 펴 주세요.",                  tip:"금색 윤곽선을 넘지 않게, 안에서 밖으로.", color:"rgba(215,110,120,.28)"}
+    ]
+  },
+  interview_clean: {
+    name: "Interview Clean", desc: "면접·중요한 자리, 6단계",
+    prep: ["아이브로우 펜슬", "베이지 섀도", "블랙 또는 브라운 아이라이너", "쉐딩 파우더와 브러시", "코랄 블러셔", "MLBB 립스틱"],
+    steps: [
+      {part:"brow",    zoom:"eye",     title:"눈썹 빈 곳 채우기", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요. 앞머리는 연하게.", tip:"양쪽을 번갈아 조금씩. 한쪽을 다 끝내고 넘어가지 마세요.", color:"rgba(110,80,55,.35)", w:.07},
+      {part:"shadow",  zoom:"eye",     title:"베이지 섀도",       say:"쌍꺼풀 라인까지만 베이지 톤을 넓게 펴 주세요.",            tip:"얇게 한 겹 바르고, 모자라면 한 번 더.", color:"rgba(200,165,130,.30)", h:.35},
+      {part:"liner",   zoom:"eye",     title:"얇은 아이라인",     say:"속눈썹 사이를 메우듯 얇게, 꼬리는 살짝만 빼 주세요.",       tip:"선 위에 점 세 개를 먼저 찍고 이어 주세요. 꼬리는 마지막에.", color:"rgba(40,30,25,.75)", w:.012, wing:.15, lift:.25},
+      {part:"contour", zoom:"contour", title:"가벼운 쉐딩",       say:"광대 아래 짧은 선만 따라 아주 연하게 쓸어 주세요.",          tip:"바깥에서 안쪽으로 쓸어야 경계가 퍼지지 않아요.", color:"rgba(120,90,60,.30)", len:.35},
+      {part:"blush",   zoom:"cheek",   title:"코랄 블러셔",       say:"웃을 때 올라오는 볼 위쪽, 타원 안에서만 가볍게.",            tip:"브러시를 털고 시작해요. 양쪽 번갈아 한 번씩.", color:"rgba(240,140,120,.28)", size:.85},
+      {part:"lip",     zoom:"lip",     title:"자연스러운 입술색", say:"입술 안쪽부터 바르고 손가락으로 경계를 펴 주세요.",          tip:"윤곽선을 넘지 않게. 넘쳤다면 면봉으로 바로 닦으면 됩니다.", color:"rgba(190,95,95,.33)"}
+    ]
+  },
+  party_sultry: {
+    name: "Party Sultry", desc: "저녁·파티, 7단계",
+    prep: ["아이브로우 펜슬", "브라운 섀도와 진한 섀도", "블랙 리퀴드 아이라이너", "쉐딩 파우더와 브러시", "브론즈 블러셔", "딥 레드 립스틱과 립라이너", "면봉"],
+    steps: [
+      {part:"brow",    zoom:"eye",     title:"또렷한 눈썹",   say:"눈썹 꼬리까지 선명하게 그려 주세요.",                       tip:"꼬리 끝에 점을 먼저 찍어 길이를 정하면 양쪽이 맞아요.", color:"rgba(80,55,40,.40)", w:.08},
+      {part:"shadow",  zoom:"eye",     title:"브라운 베이스", say:"점선 안을 브라운으로 넓게 깔아 주세요. 위로 갈수록 흐리게.", tip:"연한 색 먼저. 진한 색은 다음 단계에서.", color:"rgba(140,95,70,.32)", h:.55},
+      {part:"shadow",  zoom:"eye",     title:"스모키 포인트", say:"쌍꺼풀 라인 안쪽만 진한 색으로 덮어 주세요.",               tip:"조금씩 세 번에 나눠 진하게. 한 번에 올리면 지저분해져요.", color:"rgba(70,45,40,.40)", h:.28},
+      {part:"liner",   zoom:"eye",     title:"윙 아이라인",   say:"눈꼬리에서 금색 선 끝까지 위로 빼 주세요.",                 tip:"꼬리 끝 점을 먼저 찍고, 눈꼬리에서 그 점까지 이어요. 양쪽 끝점부터 맞추세요.", color:"rgba(20,15,15,.85)", w:.016, wing:.38, lift:.45},
+      {part:"contour", zoom:"contour", title:"선명한 쉐딩",   say:"광대 아래 선을 따라 길게 쓸어 주세요.",                     tip:"바깥에서 안쪽으로. 경계는 빈 브러시로 풀어 주세요.", color:"rgba(110,75,55,.40)", len:.55},
+      {part:"blush",   zoom:"cheek",   title:"브론즈 블러셔", say:"광대뼈 위를 사선으로 가볍게 쓸어 주세요.",                  tip:"쉐딩과 겹치지 않게 그 위쪽으로만.", color:"rgba(200,120,95,.25)", size:.9},
+      {part:"lip",     zoom:"lip",     title:"딥 레드 립",    say:"립라이너로 윤곽부터 그린 뒤 안쪽을 채워 주세요.",            tip:"진한 색일수록 윤곽 먼저. 넘친 곳은 면봉으로 바로.", color:"rgba(150,30,45,.48)"}
+    ]
+  }
+};
+// 수동 모드(전체/눈/입술/볼/윤곽)의 기본 모양
+const DEF = {
+  brow:{color:"rgba(110,80,55,.30)", w:.07}, shadow:{color:"rgba(212,180,131,.22)", h:.45},
+  liner:{color:"rgba(212,180,131,0)", w:.016, wing:.28, lift:.35}, blush:{color:"rgba(212,140,131,.22)", size:1},
+  lip:{color:"rgba(212,180,131,.25)"}, contour:{color:"rgba(120,90,60,.55)", len:.45}
+};
+let look = null, lookK = 0, lastLook = null;
+// ---- 음성 안내: 브라우저 내장 읽기 기능 (무료, 기기마다 목소리 다름) ----
+let voiceOn = false;
+const canSpeak = "speechSynthesis" in window;
+function speak(text){
+  if (!voiceOn || !canSpeak) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ko-KR"; u.rate = 0.95;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith("ko"));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+function poly(pts, close){ ctx.beginPath(); pts.forEach((p,k) => k ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1])); if (close) ctx.closePath(); }
+const avgPt = a => a.reduce((s,p)=>[s[0]+p[0]/a.length, s[1]+p[1]/a.length],[0,0]);
+// active=true: 지금 할 단계(금색 선 + 색), false: 끝난 단계(색만 옅게)
+function drawPart(o, S, unit, active){
+  const gold = w => { if (!active) return; ctx.strokeStyle = GOLD; ctx.lineWidth = w; ctx.stroke(); };
+  const fillC = () => { ctx.fillStyle = o.color; ctx.fill(); };
+  if (o.part === "brow"){
+    for (const brow of [BROW_R, BROW_L]){
+      poly(brow.map(S)); ctx.strokeStyle = o.color; ctx.lineWidth = unit*o.w; ctx.stroke();
+      if (active){ ctx.setLineDash([4,5]); gold(Math.max(1.5, unit*.008)); ctx.setLineDash([]); }
+    }
+  } else if (o.part === "shadow"){
+    for (const [lid, brow] of [[LID_R,BROW_R],[LID_L,BROW_L]]){
+      const lp = lid.map(S), bc = avgPt(brow.map(S)), ec = avgPt(lp), up = [(bc[0]-ec[0])*o.h, (bc[1]-ec[1])*o.h];
+      poly([...lp, ...lp.slice().reverse().map(p => [p[0]+up[0], p[1]+up[1]])], true); fillC();
+      if (active){ ctx.setLineDash([6,5]); gold(Math.max(2, unit*.012)); ctx.setLineDash([]); }
+    }
+  } else if (o.part === "liner"){
+    for (const [lid, outer, inner] of [[LID_R,33,133],[LID_L,263,362]]){
+      const lp = lid.map(S), ou = S(outer), n = S(inner), dx=ou[0]-n[0], dy=ou[1]-n[1], len=Math.hypot(dx,dy);
+      const ang = Math.atan2(dy,dx) + (ou[0] < n[0] ? o.lift : -o.lift);
+      poly([...lp, [ou[0]+Math.cos(ang)*len*o.wing, ou[1]+Math.sin(ang)*len*o.wing]]);
+      ctx.strokeStyle = o.color; ctx.lineWidth = Math.max(2, unit*o.w*1.6); ctx.stroke();
+      gold(Math.max(2, unit*o.w));
+    }
+  } else if (o.part === "blush"){
+    for (const [c, edge] of [[205,234],[425,454]]){
+      const p = S(c), e = S(edge), ang = Math.atan2(e[1]-p[1], e[0]-p[0]);
+      ctx.beginPath(); ctx.ellipse((p[0]*2+e[0])/3, (p[1]*2+e[1])/3, unit*.28*o.size, unit*.17*o.size, ang, 0, Math.PI*2); fillC();
+      if (active){ ctx.setLineDash([5,6]); gold(2); ctx.setLineDash([]); }
+    }
+  } else if (o.part === "lip"){
+    poly(LIPS.map(S), true); fillC(); gold(Math.max(2, unit*.012));
+  } else if (o.part === "contour"){
+    for (const [a, b] of [[234,61],[454,291]]){
+      const p = S(a), q = S(b), e = [p[0]+(q[0]-p[0])*o.len, p[1]+(q[1]-p[1])*o.len];
+      ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(e[0],e[1]);
+      ctx.strokeStyle = o.color; ctx.lineWidth = unit*.09; ctx.stroke(); gold(2);
+    }
+  }
+}
+function drawGuides(){
+  if (!out[33]) return;
+  const S = i => toScr(out[i]);
+  const unit = Math.hypot(S(263)[0]-S(33)[0], S(263)[1]-S(33)[1]);
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (look){
+    const steps = LOOKS[look].steps;
+    if (lookK < 0) return;                                              // 준비물 화면
+    for (let k = 0; k < lookK; k++) drawPart(steps[k], S, unit, false); // 끝난 단계: 색만
+    drawPart(steps[lookK], S, unit, true);                              // 지금 단계: 금색 가이드
+    return;
+  }
+  const show = k => step === "all" || step === k;
+  const P = (part, extra) => drawPart({part, ...DEF[part], ...(extra||{})}, S, unit, true);
+  if (show("eye")){ P("shadow"); P("liner"); }
+  if (show("lip")) P("lip");
+  if (show("cheek")) P("blush");
+  if (show("contour")) P("contour");
+}
+function showLook(){
+  const pnl = $("#lookPanel");
+  // 룩 모드에서는 수동 부위 버튼을 숨겨 화면을 단순하게
+  document.querySelectorAll("[data-step]").forEach(x => x.hidden = !!look);
+  if (!look){ pnl.classList.remove("show"); return; }
+  pnl.style.bottom = ($("#bar").offsetHeight + 8) + "px";
+  const L = LOOKS[look];
+  pnl.classList.add("show");
+  $("#lkName").textContent = L.name;
+  $("#lkPrev").disabled = lookK <= 0;
+  if (lookK < 0){ // 시작 전 준비물 화면
+    $("#lkCount").textContent = `${L.steps.length}단계`;
+    $("#lkDots").innerHTML = "";
+    $("#lkTitle").textContent = "준비물";
+    $("#lkSay").innerHTML = "<ul>" + L.prep.map(x => `<li>${x}</li>`).join("") + "</ul>";
+    $("#lkTip").textContent = "시작하면 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
+    $("#lkNext").textContent = "시작";
+    speak(`${L.name}. 준비물을 꺼내 주세요. ${L.prep.join(", ")}.`);
+    return;
+  }
+  const s = L.steps[lookK];
+  $("#lkCount").textContent = `${lookK+1} / ${L.steps.length}`;
+  $("#lkTitle").textContent = s.title; $("#lkSay").textContent = s.say;
+  $("#lkTip").textContent = s.tip ? "팁 · " + s.tip : "";
+  $("#lkDots").innerHTML = L.steps.map((_,k) => `<i class="${k<lookK?"done":k===lookK?"now":""}"></i>`).join("");
+  $("#lkNext").textContent = lookK === L.steps.length-1 ? "완성" : "다음";
+  step = s.zoom; // 확대가 켜져 있으면 이 단계 부위로 이동
+  speak(`${lookK+1}단계, ${s.title}. ${s.say} ${s.tip||""}`);
+}
+
+function render(now){
+  if (video.readyState >= 2){
+    try { process(now); } catch(e){ mode = "오류: " + e.message; }
+    frame++;
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    const W = Math.round(innerWidth*dpr), H = Math.round(innerHeight*dpr);
+    if (view.width !== W || view.height !== H){ view.width = W; view.height = H; crop = null; }
+    setCrop();
+    ctx.save(); ctx.translate(view.width,0); ctx.scale(-1,1);
+    ctx.drawImage(video, crop[0], crop[1], crop[2], crop[3], 0, 0, view.width, view.height);
+    ctx.restore();
+    const fresh = now - lastSeen < 2000;
+    ctx.globalAlpha = fresh ? 1 : 0;
+    drawGuides(); ctx.globalAlpha = 1;
+    if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
+    drawMini();
+    fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
+    hud.innerHTML = `<b>${fps}</b> fps · 추적: <b>${mode}</b><br>손 감지: ${handBoxes.length}개 · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b>`;
+  }
+  requestAnimationFrame(render);
+}
+function drawMini(){
+  mini.style.display = zoomOn ? "block" : "none";
+  if (!zoomOn) return;
+  const vw=video.videoWidth, vh=video.videoHeight;
+  mini.width = 240; mini.height = 320;
+  const s = Math.max(mini.width/vw, mini.height/vh), w = vw*s, h = vh*s, ox = (mini.width-w)/2, oy = (mini.height-h)/2;
+  mctx.save(); mctx.translate(mini.width,0); mctx.scale(-1,1); mctx.drawImage(video, ox, oy, w, h); mctx.restore();
+  mctx.strokeStyle = GOLD; mctx.lineWidth = 2;
+  mctx.strokeRect(mini.width-(ox+(crop[0]+crop[2])*s), oy+crop[1]*s, crop[2]*s, crop[3]*s);
+}
+
+$("#go").addEventListener("click", async () => {
+  const ld = $("#load");
+  try {
+    ld.textContent = "카메라 권한을 요청하는 중…";
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:1280}, height:{ideal:720}}, audio:false});
+    video.srcObject = stream; await video.play();
+    ld.textContent = "얼굴·손 인식 모델을 불러오는 중… (처음 한 번 10~20초)";
+    await loadModels();
+    $("#start").remove(); $("#bar").hidden = false;
+    msg.textContent = "먼저 '자동 얼굴 등록'을 눌러 안내를 따라 주세요"; setTimeout(()=>msg.textContent="",3000);
+    requestAnimationFrame(render);
+  } catch(e){
+    const why = {
+      NotFoundError: "이 기기에서 카메라를 찾을 수 없습니다. 카메라가 있는 폰에서 열거나, PC라면 웹캠을 연결해 주세요.",
+      NotAllowedError: "카메라 권한이 막혀 있습니다. 주소창 옆 설정에서 카메라를 '허용'으로 바꾼 뒤 새로고침해 주세요.",
+      NotReadableError: "다른 앱이 카메라를 쓰고 있습니다. 화상회의 앱 등을 닫고 다시 시도해 주세요.",
+      OverconstrainedError: "이 카메라가 요청한 설정을 지원하지 않습니다. 다른 카메라나 기기로 시도해 주세요.",
+      SecurityError: "보안 연결(https)에서만 카메라를 쓸 수 있습니다. https 주소로 열어 주세요."
+    }[e.name];
+    ld.textContent = why || ("시작 실패: " + e.message + " (새로고침 후 다시 시도해 주세요)");
+    if (!window.isSecureContext) ld.textContent = "보안 연결(https)에서만 카메라를 쓸 수 있습니다. https 주소로 열어 주세요.";
+  }
+});
+$("#doneOk").addEventListener("click", () => $("#done").classList.remove("show"));
+// 성공 기준: "빨랐어요" 비율 (두 번째 사용부터). 지금은 이 기기에만 기록
+$("#feel").addEventListener("click", e => {
+  const b = e.target.closest("[data-feel]"); if (!b) return;
+  $("#feel").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  try { const k = "mop_feel", d = JSON.parse(localStorage.getItem(k) || "[]"); d.push({look: lastLook, feel: b.dataset.feel, at: Date.now()}); localStorage.setItem(k, JSON.stringify(d)); } catch(_){}
+});
+function endLook(){
+  look = null; lookK = 0; $("#look").textContent = "룩 선택"; $("#look").classList.remove("on");
+  step = "all"; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x.dataset.step === "all"));
+  showLook();
+}
+function startLook(id){
+  look = id; lookK = -1; $("#lookPick").classList.remove("show");
+  $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
+  showLook();
+}
+$("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
+  `<button data-look="${id}"><span><b>${L.name}</b><small>${L.desc}</small></span>${L.free ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+$("#lookList").addEventListener("click", e => { const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look); });
+$("#pickClose").addEventListener("click", () => $("#lookPick").classList.remove("show"));
+$("#look").addEventListener("click", () => { if (look) endLook(); else $("#lookPick").classList.add("show"); });
+$("#voice").addEventListener("click", e => {
+  if (!canSpeak){ msg.textContent = "이 브라우저는 음성 안내를 지원하지 않습니다"; setTimeout(()=>msg.textContent="",2500); return; }
+  voiceOn = !voiceOn;
+  e.target.textContent = voiceOn ? "음성 켬" : "음성 끔";
+  e.target.classList.toggle("on", voiceOn); e.target.setAttribute("aria-pressed", voiceOn);
+  if (voiceOn){
+    // 버튼을 누른 순간에 한 번 말해야 아이폰에서 이후 음성이 나옴
+    if (look) showLook(); else speak("음성 안내를 켰습니다");
+  } else speechSynthesis.cancel();
+});
+$("#lkPrev").addEventListener("click", () => { if (lookK > 0){ lookK--; showLook(); } });
+// 화장품 묻은 손으로도: 거울 화면 아무 곳이나 톡 치면 다음 단계
+$("#stage").addEventListener("click", () => { if (look && !$("#done").classList.contains("show")) $("#lkNext").click(); });
+$("#lkNext").addEventListener("click", () => {
+  const n = LOOKS[look].steps.length;
+  if (lookK < n-1){ lookK++; showLook(); return; }
+  $("#done").querySelector("h2").textContent = LOOKS[look].name + " 완성";
+  $("#feel").hidden = false; $("#feel").querySelectorAll("button").forEach(b => b.classList.remove("on"));
+  $("#doneSub").innerHTML = "모든 단계를 마쳤습니다<br>거울 속 얼굴을 확인해 보세요";
+  $("#done").classList.add("show");
+  speak(LOOKS[look].name + " 완성입니다. 거울 속 얼굴을 확인해 보세요.");
+  lastLook = look;
+  endLook();
+});
+$("#reg").addEventListener("click", () => { keys = []; ref = null; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
+document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
+  if (look) endLook();
+  step = b.dataset.step; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
+}));
+$("#zoom").addEventListener("click", e => { zoomOn = !zoomOn; e.target.textContent = zoomOn ? "확대 켬" : "확대 끔"; e.target.classList.toggle("on", zoomOn); });
+$("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
+}
+</script>
+</body>
+</html>
