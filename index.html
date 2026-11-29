@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v1.3</title>
+<title>Mirror on the Phone · 시제품 v1.4</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -33,6 +33,15 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #done button{background:var(--gold);color:#111;border:0;border-radius:24px;padding:13px 40px;font-size:17px;font-weight:600}
 #lookPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(128px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.82);border:1px solid var(--gold);border-radius:16px;padding:12px 14px;display:none;z-index:20}
 #lookPanel.show{display:block}
+#lookPick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.94);border:1px solid var(--gold);border-radius:18px;padding:16px;display:none;z-index:30}
+#lookPick.show{display:block}
+#lookPick h3{margin:0 0 10px;font-size:17px;font-weight:600}
+#lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+#lookList button{display:flex;justify-content:space-between;align-items:center;text-align:left;border-radius:14px;padding:10px 14px;min-height:56px}
+#lookList b{display:block;font-weight:600}
+#lookList small{color:var(--dim)}
+#lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px}
+#pickClose{width:100%}
 #lookPanel .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #lookPanel .name{color:var(--gold);font-size:13px;letter-spacing:.04em}
 #lookPanel .count{color:var(--dim);font-size:13px}
@@ -54,10 +63,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="hud"></div>
 <div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><button id="doneOk">확인</button></div>
+<div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
 <div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
-  <button id="look">룩: Interview Clean</button>
+  <button id="look">룩 선택</button>
   <button id="voice" aria-pressed="false">음성 끔</button>
   <button data-step="all" class="on">전체</button>
   <button data-step="eye">눈</button>
@@ -260,8 +270,18 @@ const GOLD = "#d4b483";
 // part: brow(눈썹) liner(아이라인) shadow(섀도) blush(블러셔) lip(입술) contour(쉐딩)
 // zoom: 확대할 부위(eye/lip/cheek/contour)
 const LOOKS = {
+  office_natural: {
+    name: "Office Natural", free: true, desc: "매일 출근용, 5단계 · 무료",
+    steps: [
+      {part:"brow",   zoom:"eye", title:"자연스러운 눈썹", say:"눈썹 결을 따라 빈 곳만 아주 연하게 채워 주세요.",       color:"rgba(120,90,65,.25)", w:.06},
+      {part:"shadow", zoom:"eye", title:"피치 섀도",       say:"눈두덩 전체에 피치 톤을 손가락으로 얇게 펴 주세요.",      color:"rgba(235,170,140,.25)", h:.30},
+      {part:"liner",  zoom:"eye", title:"속눈썹 라인",     say:"속눈썹 사이만 점 찍듯 메우고, 꼬리는 빼지 않습니다.",     color:"rgba(70,50,40,.60)", w:.010, wing:.08, lift:.15},
+      {part:"blush",  zoom:"cheek", title:"핑크 블러셔",   say:"볼 가운데에 동그랗게, 아주 가볍게 두드려 주세요.",        color:"rgba(240,150,160,.25)", size:.8},
+      {part:"lip",    zoom:"lip", title:"립 틴트",         say:"입술 안쪽에 바르고 바깥으로 자연스럽게 펴 주세요.",       color:"rgba(215,110,120,.28)"}
+    ]
+  },
   interview_clean: {
-    name: "Interview Clean",
+    name: "Interview Clean", desc: "면접·중요한 자리, 6단계",
     steps: [
       {part:"brow",    zoom:"eye",     title:"눈썹 빈 곳 채우기", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요. 앞머리는 연하게.", color:"rgba(110,80,55,.35)", w:.07},
       {part:"shadow",  zoom:"eye",     title:"베이지 섀도",       say:"쌍꺼풀 라인까지만 베이지 톤을 넓게 펴 주세요.",            color:"rgba(200,165,130,.30)", h:.35},
@@ -269,6 +289,18 @@ const LOOKS = {
       {part:"blush",   zoom:"cheek",   title:"코랄 블러셔",       say:"웃을 때 올라오는 볼 위쪽, 타원 안에서만 가볍게.",            color:"rgba(240,140,120,.28)", size:.85},
       {part:"lip",     zoom:"lip",     title:"자연스러운 입술색", say:"입술 안쪽부터 바르고 손가락으로 경계를 펴 주세요.",          color:"rgba(190,95,95,.33)"},
       {part:"contour", zoom:"contour", title:"가벼운 쉐딩",       say:"광대 아래 짧은 선만 따라 아주 연하게 쓸어 주세요.",          color:"rgba(120,90,60,.30)", len:.35}
+    ]
+  },
+  party_sultry: {
+    name: "Party Sultry", desc: "저녁·파티, 7단계",
+    steps: [
+      {part:"brow",    zoom:"eye",     title:"또렷한 눈썹",     say:"눈썹 꼬리까지 선명하게 그려 주세요. 앞머리는 위로 빗어 올립니다.", color:"rgba(80,55,40,.40)", w:.08},
+      {part:"shadow",  zoom:"eye",     title:"브라운 베이스",   say:"눈두덩 넓게 브라운을 깔아 주세요. 위로 갈수록 흐리게.",           color:"rgba(140,95,70,.32)", h:.55},
+      {part:"shadow",  zoom:"eye",     title:"스모키 포인트",   say:"쌍꺼풀 라인 안쪽만 진한 색으로 한 번 더 덮어 주세요.",            color:"rgba(70,45,40,.40)", h:.28},
+      {part:"liner",   zoom:"eye",     title:"윙 아이라인",     say:"눈꼬리에서 금색 선 끝까지 위로 길게 빼 주세요.",                  color:"rgba(20,15,15,.85)", w:.016, wing:.38, lift:.45},
+      {part:"contour", zoom:"contour", title:"선명한 쉐딩",     say:"광대 아래 선을 따라 길게, 경계는 브러시로 풀어 주세요.",          color:"rgba(110,75,55,.40)", len:.55},
+      {part:"blush",   zoom:"cheek",   title:"브론즈 블러셔",   say:"광대뼈 위를 사선으로 가볍게 쓸어 주세요.",                        color:"rgba(200,120,95,.25)", size:.9},
+      {part:"lip",     zoom:"lip",     title:"딥 레드 립",      say:"입술 윤곽부터 그린 뒤 안쪽을 꽉 채워 주세요.",                    color:"rgba(150,30,45,.48)"}
     ]
   }
 };
@@ -425,12 +457,21 @@ $("#go").addEventListener("click", async () => {
   }
 });
 $("#doneOk").addEventListener("click", () => $("#done").classList.remove("show"));
-$("#look").addEventListener("click", e => {
-  look = look ? null : "interview_clean"; lookK = 0;
-  e.target.classList.toggle("on", !!look);
-  if (!look){ step = "all"; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x.dataset.step === "all")); }
+function endLook(){
+  look = null; lookK = 0; $("#look").textContent = "룩 선택"; $("#look").classList.remove("on");
+  step = "all"; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x.dataset.step === "all"));
   showLook();
-});
+}
+function startLook(id){
+  look = id; lookK = 0; $("#lookPick").classList.remove("show");
+  $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
+  showLook();
+}
+$("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
+  `<button data-look="${id}"><span><b>${L.name}</b><small>${L.desc}</small></span>${L.free ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+$("#lookList").addEventListener("click", e => { const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look); });
+$("#pickClose").addEventListener("click", () => $("#lookPick").classList.remove("show"));
+$("#look").addEventListener("click", () => { if (look) endLook(); else $("#lookPick").classList.add("show"); });
 $("#voice").addEventListener("click", e => {
   if (!canSpeak){ msg.textContent = "이 브라우저는 음성 안내를 지원하지 않습니다"; setTimeout(()=>msg.textContent="",2500); return; }
   voiceOn = !voiceOn;
@@ -450,11 +491,11 @@ $("#lkNext").addEventListener("click", () => {
   $("#doneSub").innerHTML = "모든 단계를 마쳤습니다<br>거울 속 얼굴을 확인해 보세요";
   $("#done").classList.add("show");
   speak(LOOKS[look].name + " 완성입니다. 거울 속 얼굴을 확인해 보세요.");
-  look = null; $("#look").classList.remove("on"); showLook(); step = "all";
+  endLook();
 });
 $("#reg").addEventListener("click", () => { keys = []; ref = null; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
 document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
-  if (look){ look = null; $("#look").classList.remove("on"); showLook(); }
+  if (look) endLook();
   step = b.dataset.step; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
 }));
 $("#zoom").addEventListener("click", e => { zoomOn = !zoomOn; e.target.textContent = zoomOn ? "확대 켬" : "확대 끔"; e.target.classList.toggle("on", zoomOn); });
