@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>백설공주 시제품 v1.2</title>
+<title>Mirror on the Phone · 시제품 v1.3</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -58,6 +58,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
   <button id="look">룩: Interview Clean</button>
+  <button id="voice" aria-pressed="false">음성 끔</button>
   <button data-step="all" class="on">전체</button>
   <button data-step="eye">눈</button>
   <button data-step="lip">입술</button>
@@ -278,6 +279,18 @@ const DEF = {
   lip:{color:"rgba(212,180,131,.25)"}, contour:{color:"rgba(120,90,60,.55)", len:.45}
 };
 let look = null, lookK = 0;
+// ---- 음성 안내: 브라우저 내장 읽기 기능 (무료, 기기마다 목소리 다름) ----
+let voiceOn = false;
+const canSpeak = "speechSynthesis" in window;
+function speak(text){
+  if (!voiceOn || !canSpeak) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ko-KR"; u.rate = 0.95;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith("ko"));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
 
 function poly(pts, close){ ctx.beginPath(); pts.forEach((p,k) => k ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1])); if (close) ctx.closePath(); }
 const avgPt = a => a.reduce((s,p)=>[s[0]+p[0]/a.length, s[1]+p[1]/a.length],[0,0]);
@@ -353,6 +366,7 @@ function showLook(){
   $("#lkPrev").disabled = lookK === 0;
   $("#lkNext").textContent = lookK === L.steps.length-1 ? "완성" : "다음";
   step = s.zoom; // 확대가 켜져 있으면 이 단계 부위로 이동
+  speak(`${lookK+1}단계, ${s.title}. ${s.say}`);
 }
 
 function render(now){
@@ -417,6 +431,17 @@ $("#look").addEventListener("click", e => {
   if (!look){ step = "all"; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x.dataset.step === "all")); }
   showLook();
 });
+$("#voice").addEventListener("click", e => {
+  if (!canSpeak){ msg.textContent = "이 브라우저는 음성 안내를 지원하지 않습니다"; setTimeout(()=>msg.textContent="",2500); return; }
+  voiceOn = !voiceOn;
+  e.target.textContent = voiceOn ? "음성 켬" : "음성 끔";
+  e.target.classList.toggle("on", voiceOn); e.target.setAttribute("aria-pressed", voiceOn);
+  if (voiceOn){
+    // 버튼을 누른 순간에 한 번 말해야 아이폰에서 이후 음성이 나옴
+    if (look){ const s = LOOKS[look].steps[lookK]; speak(`${lookK+1}단계, ${s.title}. ${s.say}`); }
+    else speak("음성 안내를 켰습니다");
+  } else speechSynthesis.cancel();
+});
 $("#lkPrev").addEventListener("click", () => { if (lookK > 0){ lookK--; showLook(); } });
 $("#lkNext").addEventListener("click", () => {
   const n = LOOKS[look].steps.length;
@@ -424,6 +449,7 @@ $("#lkNext").addEventListener("click", () => {
   $("#done").querySelector("h2").textContent = LOOKS[look].name + " 완성";
   $("#doneSub").innerHTML = "모든 단계를 마쳤습니다<br>거울 속 얼굴을 확인해 보세요";
   $("#done").classList.add("show");
+  speak(LOOKS[look].name + " 완성입니다. 거울 속 얼굴을 확인해 보세요.");
   look = null; $("#look").classList.remove("on"); showLook(); step = "all";
 });
 $("#reg").addEventListener("click", () => { keys = []; ref = null; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
