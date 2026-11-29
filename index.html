@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v1.8</title>
+<title>Mirror on the Phone · 시제품 v1.9</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden}
-#stage{position:fixed;inset:0}
+#stage{position:fixed;inset:0;touch-action:none}
+[hidden]{display:none!important}
 #view{width:100%;height:100%;display:block}
 #mini{position:fixed;top:12px;right:12px;width:28vw;max-width:180px;aspect-ratio:3/4;border:1px solid var(--gold);border-radius:10px;background:#000;display:none}
 #hud{position:fixed;top:12px;left:12px;font-size:12px;line-height:1.6;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;max-width:60vw}
@@ -84,6 +85,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button data-step="contour">윤곽</button>
   <button id="zoom">확대</button>
   <button id="side">확대: 화면 왼쪽</button>
+  <button id="zout" hidden>－</button>
+  <button id="zin" hidden>＋</button>
+  <button id="zfix" hidden>위치 고정</button>
 </div>
 <div id="start">
   <h1>Mirror on the Phone</h1>
@@ -108,11 +112,14 @@ const LIPS = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40
 const LID_R = [33,246,161,160,159,158,157,173,133];   // 사람 기준 오른눈 윗꺼풀 (거울 화면에서도 오른쪽)
 const LID_L = [263,466,388,387,386,385,384,398,362];  // 사람 기준 왼눈 윗꺼풀 (거울 화면에서도 왼쪽)
 const BROW_R = [70,63,105,66,107], BROW_L = [300,293,334,296,336];
+const BROW_R_LO = [46,53,52,65,55], BROW_L_LO = [276,283,282,295,285]; // 눈썹 아래 테두리 (바깥→안쪽)
+const BROW_R_OL = [...BROW_R, ...BROW_R_LO.slice().reverse()], BROW_L_OL = [...BROW_L, ...BROW_L_LO.slice().reverse()]; // 눈썹 윤곽
 const STABLE = [10,151,9,8,168,6,197,195,5,4,1,152,234,454,33,133,362,263,127,356];
-const GUIDE_IDX = [...new Set([...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,205,425,234,454,61,291,33,263,133,362])];
-const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L]);
+const GUIDE_IDX = [...new Set([...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO,205,425,234,454,61,291,33,263,133,362])];
+const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO]);
 
 let face, hands, step = "all", zoomOn = false, zoomSide = "L";
+let zoomMul = 1, zoomPan = [0,0], zoomLock = null, dragged = false; // 확대 배율, 끌어서 옮긴 정도, 고정한 위치
 let ref = null;            // 등록된 정면 얼굴 지도 (정규화 좌표)
 let keys = [];             // 각도·표정별 얼굴 지도 {name, yaw, pitch, pts, eyesClosed, mouthOpen}
 let reg = null;            // 진행 중인 자동 등록 상태
@@ -161,7 +168,7 @@ function toCanon(P){
 const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
 // 맞춤 기준점은 손 근처도 피함 (손이 가리면 근처 점까지 같이 찌그러지기 때문)
 const inBoxesWide = p => handBoxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
-let handHold = 0, prevStab = null;
+let handHold = 0, prevStab = null, wasHand = false, outHist = [];
 
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
@@ -199,6 +206,9 @@ function process(now){
   // 손이 화면에 있으면(사라진 뒤 0.4초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
   if (handBoxes.length) handHold = now;
   const handOn = now - handHold < 400;
+  // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
+  if (handOn && !wasHand && outHist.length) out = outHist[0];
+  wasHand = handOn;
   const vis = STABLE.filter(i => !inBoxesWide(P[i]));
   const fitter = key => {
     if (!key || vis.length < 5) return null;
@@ -231,6 +241,7 @@ function process(now){
     }
   }
   if (!prevStab || Tm) { prevStab = {}; for (const i of STABLE) prevStab[i] = P[i]; }
+  const fwNow = Math.hypot(P[263][0]-P[33][0], P[263][1]-P[33][1]);
   let anchored = false;
   const nxt = {};
   for (const i of GUIDE_IDX){
@@ -239,14 +250,17 @@ function process(now){
     let f = null;
     if (closed) f = fitClosed || fitPose;                              // 눈 감음: 감은 눈 지도 우선
     else if (hidden && LIPS.includes(i) && jaw > .2) f = fitOpen || fitPose; // 입 벌리고 가림: 벌린 입 지도
-    else if (hidden || handOn) f = fitPose;
+    else if (hidden || (handOn && inBoxesWide(p))) f = fitPose;        // 손 근처 점만 지도 사용, 나머지는 실제 얼굴을 따라감
     if (f){ p = f(i); anchored = true; if (closed) usedKey = "눈 감기"; }
     const o = out[i];
-    const al = handOn ? .06 : .10;                                     // 모양 변화는 천천히 (손 모드는 더 천천히)
+    // 차이가 작으면(떨림) 천천히, 크면(실제 움직임·고개 돌림) 바로 따라감
     const m = o ? (Tm ? Tm(o) : o) : null;
+    let al = 1;
+    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(handOn ? .6 : 1, Math.max(.12, r*r)); }
     nxt[i] = m ? [m[0]+(p[0]-m[0])*al, m[1]+(p[1]-m[1])*al] : p;
   }
   out = nxt;
+  if (!handOn){ outHist.push(out); if (outHist.length > 3) outHist.shift(); }
   mode = anchored ? "가림 보정 (저장된 얼굴 지도 사용)" : "실시간 추적";
 }
 
@@ -286,9 +300,11 @@ function setCrop(){
   if (zoomOn && region.length){
     let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
     for (const p of region){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
-    let w = Math.max(x1-x0, (y1-y0)*ca)*2.4; w = Math.min(Math.max(w, vw*.18), vw);
+    let w = Math.max(x1-x0, (y1-y0)*ca)*2.4 / zoomMul; w = Math.min(Math.max(w, vw*.10), vw);
     let h = w/ca; if (h > vh){ h = vh; w = h*ca; }
-    const cx=(x0+x1)/2, cy=(y0+y1)/2;
+    let cx=(x0+x1)/2, cy=(y0+y1)/2;
+    if (zoomLock){ cx = zoomLock[0]; cy = zoomLock[1]; }   // 고정: 얼굴이 움직여도 화면이 따라가지 않음
+    cx += zoomPan[0]*w; cy += zoomPan[1]*h;                  // 손가락·마우스로 옮긴 만큼
     t = [Math.min(Math.max(cx-w/2,0), vw-w), Math.min(Math.max(cy-h/2,0), vh-h), w, h];
   } else {
     t = vw/vh > ca ? [(vw-vh*ca)/2, 0, vh*ca, vh] : [0, (vh-vw/ca)/2, vw, vw/ca];
@@ -374,12 +390,13 @@ function poly(pts, close){ ctx.beginPath(); pts.forEach((p,k) => k ? ctx.lineTo(
 const avgPt = a => a.reduce((s,p)=>[s[0]+p[0]/a.length, s[1]+p[1]/a.length],[0,0]);
 // active=true: 지금 할 단계(금색 선 + 색), false: 끝난 단계(색만 옅게)
 function drawPart(o, S, unit, active){
-  const gold = w => { if (!active) return; ctx.strokeStyle = GOLD; ctx.lineWidth = w; ctx.stroke(); };
+  const gold = w => { if (!active) return; ctx.strokeStyle = GOLD; ctx.lineWidth = Math.min(w, 3); ctx.stroke(); }; // 확대해도 금색 선은 얇게 (최대 3px)
   const fillC = () => { ctx.fillStyle = o.color; ctx.fill(); };
   if (o.part === "brow"){
-    for (const brow of [BROW_R, BROW_L]){
-      poly(brow.map(S)); ctx.strokeStyle = o.color; ctx.lineWidth = unit*o.w; ctx.stroke();
-      if (active){ ctx.setLineDash([4,5]); gold(Math.max(1.5, unit*.008)); ctx.setLineDash([]); }
+    // 눈썹 윤곽선: 위·아래 테두리를 이은 모양 안을 채우고, 지금 단계면 금색 테두리
+    for (const ol of [BROW_R_OL, BROW_L_OL]){
+      poly(ol.map(S), true); fillC();
+      if (active) gold(Math.max(1.5, unit*.010));
     }
   } else if (o.part === "shadow"){
     for (const [lid, brow] of [[LID_R,BROW_R],[LID_L,BROW_L]]){
@@ -425,7 +442,7 @@ function drawGuides(){
   }
   const show = k => step === "all" || step === k;
   const P = (part, extra) => drawPart({part, ...DEF[part], ...(extra||{})}, S, unit, true);
-  if (show("eye")){ P("shadow"); P("liner"); }
+  if (show("eye")){ P("brow"); P("shadow"); P("liner"); }
   if (show("lip")) P("lip");
   if (show("cheek")) P("blush");
   if (show("contour")) P("contour");
@@ -463,7 +480,7 @@ function showLook(){
 function render(now){
   if (video.readyState >= 2){
     // 해상도가 바뀌면(확대 시 고화질 전환) 이전 좌표를 버리고 새로 잡음
-    if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; prevStab = null; }
+    if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; prevStab = null; outHist = []; }
     try { process(now); } catch(e){ mode = "오류: " + e.message; }
     frame++;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
@@ -641,7 +658,7 @@ $("#voice").addEventListener("click", e => {
 });
 $("#lkPrev").addEventListener("click", () => { if (lookK > 0){ lookK--; showLook(); } });
 // 화장품 묻은 손으로도: 거울 화면 아무 곳이나 톡 치면 다음 단계
-$("#stage").addEventListener("click", () => { if (look && !$("#done").classList.contains("show")) $("#lkNext").click(); });
+$("#stage").addEventListener("click", () => { if (dragged){ dragged = false; return; } if (look && !$("#done").classList.contains("show")) $("#lkNext").click(); });
 $("#lkNext").addEventListener("click", () => {
   const n = LOOKS[look].steps.length;
   if (lookK < n-1){ lookK++; showLook(); return; }
@@ -659,13 +676,38 @@ document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click"
   step = b.dataset.step; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
 }));
 $("#zoom").addEventListener("click", e => {
-  zoomOn = !zoomOn; e.target.classList.toggle("on", zoomOn);
+  zoomOn = !zoomOn; e.target.classList.toggle("on", zoomOn); showZoomCtl();
   // 확대 중에는 고화질(1080p)로 받아 흐려지지 않게, 끄면 720p로 되돌려 배터리 절약. 지원 안 하는 카메라는 그대로
   const tr = video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
   if (tr && tr.applyConstraints) tr.applyConstraints(zoomOn ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}}).catch(() => {});
 });
 $("#check").addEventListener("click", checkBalance);
-$("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
+$("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; zoomPan = [0,0]; zoomLock = null; $("#zfix").classList.remove("on"); $("#zfix").textContent = "위치 고정"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
+// 확대 조절: 끌기 = 위치 이동, 두 손가락 벌리기/마우스 휠/＋－ = 크기, 위치 고정 = 얼굴 따라가기 멈춤
+const zoomBy = f => { zoomMul = Math.min(4, Math.max(.6, zoomMul*f)); };
+$("#zin").addEventListener("click", () => zoomBy(1.25));
+$("#zout").addEventListener("click", () => zoomBy(1/1.25));
+$("#zfix").addEventListener("click", e => {
+  if (zoomLock){ zoomLock = null; zoomPan = [0,0]; }
+  else if (crop){ zoomLock = [crop[0]+crop[2]/2, crop[1]+crop[3]/2]; zoomPan = [0,0]; }
+  e.target.classList.toggle("on", !!zoomLock); e.target.textContent = zoomLock ? "고정 풀기" : "위치 고정";
+});
+const ptrs = new Map(); let pinch0 = 0, drag0 = null;
+const stageEl = $("#stage");
+stageEl.addEventListener("pointerdown", e => { if (!zoomOn) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); drag0 = [e.clientX, e.clientY, zoomPan[0], zoomPan[1]];
+  if (ptrs.size === 2){ const [a,b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0]-b[0], a[1]-b[1]); } });
+stageEl.addEventListener("pointermove", e => {
+  if (!zoomOn || !ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 2){ const [a,b] = [...ptrs.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]); if (pinch0){ zoomBy(d/pinch0); pinch0 = d; } dragged = true; return; }
+  const dx = e.clientX-drag0[0], dy = e.clientY-drag0[1];
+  if (Math.hypot(dx,dy) > 8) dragged = true;
+  if (dragged){ const r = stageEl.getBoundingClientRect(); zoomPan = [drag0[2] + dx/r.width, drag0[3] - dy/r.height]; } // 거울 화면이라 좌우 방향을 맞춤
+});
+const ptrUp = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0; if (ptrs.size === 1){ const v = [...ptrs.values()][0]; drag0 = [v[0], v[1], zoomPan[0], zoomPan[1]]; } };
+stageEl.addEventListener("pointerup", ptrUp); stageEl.addEventListener("pointercancel", ptrUp);
+stageEl.addEventListener("wheel", e => { if (!zoomOn) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY*.0015)); }, {passive:false});
+const showZoomCtl = () => ["#zin","#zout","#zfix"].forEach(q => $(q).hidden = !zoomOn);
+showZoomCtl();
 }
 </script>
 </body>
