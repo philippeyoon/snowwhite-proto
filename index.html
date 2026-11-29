@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v1.6</title>
+<title>Mirror on the Phone · 시제품 v1.8</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -82,7 +82,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button data-step="lip">입술</button>
   <button data-step="cheek">볼</button>
   <button data-step="contour">윤곽</button>
-  <button id="zoom">확대 끔</button>
+  <button id="zoom">확대</button>
   <button id="side">확대: 화면 왼쪽</button>
 </div>
 <div id="start">
@@ -159,6 +159,9 @@ function toCanon(P){
   return P.map(p => { const x=p[0]-cx, y=p[1]-cy; return [(x*co-y*si)/d, (x*si+y*co)/d]; });
 }
 const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
+// 맞춤 기준점은 손 근처도 피함 (손이 가리면 근처 점까지 같이 찌그러지기 때문)
+const inBoxesWide = p => handBoxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
+let handHold = 0, prevStab = null;
 
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
@@ -193,15 +196,41 @@ function process(now){
   const poseKeys = keys.filter(k => !k.eyesClosed && !k.mouthOpen);
   const nearest = poseKeys.length ? poseKeys.reduce((a,k) => Math.hypot(k.yaw-yaw,k.pitch-pitch) < Math.hypot(a.yaw-yaw,a.pitch-pitch) ? k : a) : null;
   const closedKey = keys.find(k => k.eyesClosed), openKey = keys.find(k => k.mouthOpen);
-  const vis = STABLE.filter(i => !inBoxes(P[i]));
+  // 손이 화면에 있으면(사라진 뒤 0.4초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
+  if (handBoxes.length) handHold = now;
+  const handOn = now - handHold < 400;
+  const vis = STABLE.filter(i => !inBoxesWide(P[i]));
   const fitter = key => {
     if (!key || vis.length < 5) return null;
-    const T = fitSim(vis.map(i => key.pts[i]), vis.map(i => P[i]));
+    let idx = vis, T = fitSim(idx.map(i => key.pts[i]), idx.map(i => P[i]));
+    if (handOn && idx.length >= 7){ // 찌그러진 기준점은 빼고 다시 맞춤
+      const r = idx.map(i => { const q = T(key.pts[i]); return Math.hypot(q[0]-P[i][0], q[1]-P[i][1]); });
+      const med = r.slice().sort((a,b) => a-b)[r.length>>1];
+      const keep = idx.filter((_,k) => r[k] <= Math.max(2*med, 2));
+      if (keep.length >= 5 && keep.length < idx.length){ idx = keep; T = fitSim(idx.map(i => key.pts[i]), idx.map(i => P[i])); }
+    }
     return i => T(key.pts[i]);
   };
   const fitPose = fitter(nearest), fitClosed = fitter(closedKey), fitOpen = fitter(openKey);
   usedKey = nearest ? nearest.name : "-";
+  // 손 모드인데 맞출 기준이 없으면(지도 미등록, 또는 손이 얼굴을 너무 많이 가림) 찌그러진 선 대신 직전 선을 유지
+  if (handOn && !fitPose && Object.keys(out).length){
+    mode = keys.length ? "정지 (손이 얼굴을 많이 가림)" : "정지 (얼굴 등록을 하면 손이 있어도 선이 따라옵니다)";
+    return;
+  }
 
+  // 떨림 잡기: 머리 움직임(회전·크기·이동)은 기준점 20개로 한꺼번에 따라가고, 점 하나하나의 떨림은 천천히만 반영
+  const vNow = vis.length >= 5 ? vis : STABLE;
+  let Tm = null;
+  if (prevStab){
+    const ids = vNow.filter(i => prevStab[i]);
+    if (ids.length >= 5){
+      const mv = ids.reduce((s,i) => s + Math.hypot(P[i][0]-prevStab[i][0], P[i][1]-prevStab[i][1]), 0) / ids.length;
+      const fw2 = Math.hypot(P[263][0]-P[33][0], P[263][1]-P[33][1]);
+      if (mv > fw2*.012) Tm = fitSim(ids.map(i => prevStab[i]), ids.map(i => P[i])); // 아주 작은 흔들림은 무시
+    }
+  }
+  if (!prevStab || Tm) { prevStab = {}; for (const i of STABLE) prevStab[i] = P[i]; }
   let anchored = false;
   const nxt = {};
   for (const i of GUIDE_IDX){
@@ -210,10 +239,12 @@ function process(now){
     let f = null;
     if (closed) f = fitClosed || fitPose;                              // 눈 감음: 감은 눈 지도 우선
     else if (hidden && LIPS.includes(i) && jaw > .2) f = fitOpen || fitPose; // 입 벌리고 가림: 벌린 입 지도
-    else if (hidden) f = fitPose;
+    else if (hidden || handOn) f = fitPose;
     if (f){ p = f(i); anchored = true; if (closed) usedKey = "눈 감기"; }
     const o = out[i];
-    nxt[i] = o ? [o[0]+(p[0]-o[0])*.55, o[1]+(p[1]-o[1])*.55] : p;
+    const al = handOn ? .06 : .10;                                     // 모양 변화는 천천히 (손 모드는 더 천천히)
+    const m = o ? (Tm ? Tm(o) : o) : null;
+    nxt[i] = m ? [m[0]+(p[0]-m[0])*al, m[1]+(p[1]-m[1])*al] : p;
   }
   out = nxt;
   mode = anchored ? "가림 보정 (저장된 얼굴 지도 사용)" : "실시간 추적";
@@ -432,7 +463,7 @@ function showLook(){
 function render(now){
   if (video.readyState >= 2){
     // 해상도가 바뀌면(확대 시 고화질 전환) 이전 좌표를 버리고 새로 잡음
-    if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; }
+    if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; prevStab = null; }
     try { process(now); } catch(e){ mode = "오류: " + e.message; }
     frame++;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
@@ -628,7 +659,7 @@ document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click"
   step = b.dataset.step; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
 }));
 $("#zoom").addEventListener("click", e => {
-  zoomOn = !zoomOn; e.target.textContent = zoomOn ? "확대 켬" : "확대 끔"; e.target.classList.toggle("on", zoomOn);
+  zoomOn = !zoomOn; e.target.classList.toggle("on", zoomOn);
   // 확대 중에는 고화질(1080p)로 받아 흐려지지 않게, 끄면 720p로 되돌려 배터리 절약. 지원 안 하는 카메라는 그대로
   const tr = video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
   if (tr && tr.applyConstraints) tr.applyConstraints(zoomOn ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}}).catch(() => {});
