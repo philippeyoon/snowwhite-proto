@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.8</title>
+<title>Mirror on the Phone · 시제품 v2.9</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -210,13 +210,14 @@ function toCanon(P){
 const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
 // 맞춤 기준점은 손 근처도 피함 (손이 가리면 근처 점까지 같이 찌그러지기 때문)
 const inBoxesWide = p => handBoxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
-let lastP = null, handHold = 0, handFaceT = -1e9, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
+let lastP = null, handPts = [], handNear = false, handCm = Infinity, handHold = 0, handFaceT = -1e9, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
 
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
   const fr = face.detectForVideo(small, now);   // 인식은 작은 화면(640px)으로 → 빠름
   { // 작은 화면이라 매 프레임 손 인식 (예전엔 2프레임마다)
     const hr = hands.detectForVideo(small, now);
+    handPts = (hr.landmarks||[]).flatMap(L => L.map(p => [p.x*vw, p.y*vh]));
     handBoxes = (hr.landmarks||[]).map(L => {
       let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
       for (const p of L){ const x=p.x*vw, y=p.y*vh; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
@@ -249,8 +250,15 @@ function process(now){
   if (handBoxes.length) handHold = now;
   const handOn = now - handHold < 400;
   // 손이 얼굴 위에 있으면 안내선을 숨김 (그리는 동안은 깨끗한 거울, 손을 떼면 다시 나타남)
-  { const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]), mx = (fx1-fx0)*.12, my = (P[152][1]-P[10][1])*.08; // 얼굴 바로 근처만 (손을 조금만 떼도 다시 보이게)
-    if (handBoxes.some(b => b[2] > fx0-mx && b[0] < fx1+mx && b[3] > P[10][1]-my && b[1] < P[152][1]+my)) handFaceT = now; } // 얼굴 주변 넓게
+  { // 손가락·손의 점 중 얼굴(타원)에 가장 가까운 점까지의 거리를 cm로 환산 (양 볼 사이 폭 ≈ 14cm 기준, 대략값)
+    const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]);
+    const a = (fx1-fx0)/2, b = (P[152][1]-P[10][1])/2, cx = (fx0+fx1)/2, cy = (P[10][1]+P[152][1])/2, pxPerCm = (fx1-fx0)/14;
+    let dmin = Infinity;
+    for (const q of handPts){ const dx = q[0]-cx, dy = q[1]-cy, r = Math.hypot(dx/a, dy/b); dmin = Math.min(dmin, r <= 1 ? 0 : (1-1/r)*Math.hypot(dx,dy)); }
+    const cm = dmin / pxPerCm; handCm = cm;
+    // 7cm 안으로 들어오면 숨김, 8cm 밖으로 나가면 다시 표시 (경계에서 깜빡이지 않게 1cm 여유)
+    if (cm < 7 || (handNear && cm < 8)) { handNear = true; handFaceT = now; } else handNear = false;
+  }
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
   if (handOn && !wasHand && outHist.length) out = outHist[0];
   wasHand = handOn;
@@ -611,7 +619,7 @@ function render(now){
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
-    hud.innerHTML = `<b>${fps}</b> fps · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${handBoxes.length}개 · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b>`;
+    hud.innerHTML = `<b>${fps}</b> fps · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${handBoxes.length}개${handBoxes.length ? ` (얼굴까지 ${handCm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b>`;
   }
   requestAnimationFrame(render);
 }
