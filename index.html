@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.4</title>
+<title>Mirror on the Phone · 시제품 v4.5</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -168,7 +168,7 @@ const BROW_R = [70,63,105,66,107], BROW_L = [300,293,334,296,336];
 const BROW_R_LO = [46,53,52,65,55], BROW_L_LO = [276,283,282,295,285]; // 눈썹 아래 테두리 (바깥→안쪽)
 const BROW_R_OL = [...BROW_R, ...BROW_R_LO.slice().reverse()], BROW_L_OL = [...BROW_L, ...BROW_L_LO.slice().reverse()]; // 눈썹 윤곽
 const STABLE = [10,151,9,8,168,6,197,195,5,4,1,152,234,454,33,133,362,263,127,356];
-const GUIDE_IDX = [...new Set([129,358,468,469,470,471,472,473,474,475,476,477,...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO,205,425,234,454,61,291,33,263,133,362])];
+const GUIDE_IDX = [...new Set([2,152,129,358,468,469,470,471,472,473,474,475,476,477,...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO,205,425,234,454,61,291,33,263,133,362])];
 const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO]);
 
 let face, hands, step = "all", zoomOn = false, zoomSide = "L";
@@ -639,7 +639,9 @@ function drawRefLines(S, unit){
   if (look){ if (lookK < 0) return; o = LOOKS[look].steps[lookK]; }
   else if (step === "brow") o = {part:"brow", ...DEF.brow};
   else if (step === "eye") o = {part:"liner", ...DEF.liner};
+  else if (step === "lip") o = {part:"lip"};
   if (!o) return;
+  if (o.part === "lip"){ drawLipMap(S, unit); return; }
   // 얼굴 축(두 눈 바깥 꼬리를 이은 방향)으로 좌표를 바꿔 양쪽을 평균 → 완전 대칭인 목표점
   // 손이 얼굴 가까이 있거나 눈을 감으면 점들이 흔들리므로, 직전에 잡은 목표(얼굴 축 좌표)를 그대로 씀
   let ST = symTarget(o, S); if (!ST) return;
@@ -660,42 +662,102 @@ function drawRefLines(S, unit){
 }
 // ---- 눈썹 3점 잡기: 콧볼에서 ① 위로 곧게(앞머리) ② 눈동자 바깥쪽을 지나(눈썹산) ③ 눈꼬리를 지나(꼬리) ----
 const IRIS = [468,469,470,471,472,473,474,475,476,477];
-let browMapHist = [], browMapCache = null, irisF = {R:.65, L:.65};   // 눈동자 바깥쪽 끝: 눈 안쪽→바깥 꼬리 사이 비율 (정면을 볼 때 천천히 맞춤)
+let irisF = {R:.65, L:.65};   // 눈동자 바깥쪽 끝: 눈 안쪽→바깥 꼬리 사이 비율 (정면을 볼 때 천천히 맞춤)
+// 3점은 '눈썹 중심선 위의 위치'로 기억: 앞머리→꼬리 몇 % 지점(s), 중심선에서 위아래로 얼마(off). 눈썹이 올라가거나 얼굴이 돌아도 눈썹에 붙어 따라감
+let browAnchor = {R:null, L:null}, browAnchorHist = [];
+function browCenter(S, sd){                                           // 눈썹 중심선 (바깥 꼬리 → 앞머리)
+  const up = sd === "R" ? BROW_R : BROW_L, lo = sd === "R" ? BROW_R_LO : BROW_L_LO;
+  return up.map((u,k) => { const a = S(u), b = S(lo[k]); return [(a[0]+b[0])/2, (a[1]+b[1])/2]; });
+}
+function polyInfo(C){ const seg = []; let tot = 0; for (let k=1;k<C.length;k++){ const l = Math.hypot(C[k][0]-C[k-1][0], C[k][1]-C[k-1][1]) || 1e-6; seg.push(l); tot += l; } return {seg, tot}; }
+function toAnchor(C, p){                                              // 점 → (s, off) : 끝을 넘어가는 점도 끝 방향으로 연장해서 계산
+  const {seg, tot} = polyInfo(C); let best = null, cum = 0;
+  for (let k=1;k<C.length;k++){
+    const a = C[k-1], b = C[k], l = seg[k-1], d = [(b[0]-a[0])/l, (b[1]-a[1])/l];
+    let u = ((p[0]-a[0])*d[0] + (p[1]-a[1])*d[1]) / l;
+    if (k > 1) u = Math.max(u, 0); if (k < C.length-1) u = Math.min(u, 1);
+    const q = [a[0]+d[0]*u*l, a[1]+d[1]*u*l], dist = Math.hypot(p[0]-q[0], p[1]-q[1]);
+    const off = (d[0]*(p[1]-q[1]) - d[1]*(p[0]-q[0])) / tot;
+    if (!best || dist < best.dist) best = {dist, s:(cum + u*l)/tot, off};
+    cum += l;
+  }
+  return {s: best.s, off: best.off};
+}
+function fromAnchor(C, A){
+  const {seg, tot} = polyInfo(C); let r = A.s*tot, k = 1;
+  while (k < C.length-1 && r > seg[k-1]){ r -= seg[k-1]; k++; }
+  const a = C[k-1], b = C[k], l = seg[k-1], d = [(b[0]-a[0])/l, (b[1]-a[1])/l];
+  const q = [a[0]+d[0]*r, a[1]+d[1]*r];
+  return [q[0] - d[1]*A.off*tot, q[1] + d[0]*A.off*tot];
+}
 function drawBrowMap(S, unit){
   if (!out[129] || !out[468]) return;
   const F = faceFrame(S);
-  const steady = !HS.near && blink < .3;
-  if (!steady && browMapCache){ drawBrowLines(browMapCache, F, unit); return; }
-  const lines = [];
-  for (const [outer, inner, brow, sd] of [[33,133,BROW_R,"R"],[263,362,BROW_L,"L"]]){
-    const eyeC = F.loc([(S(outer)[0]+S(inner)[0])/2, (S(outer)[1]+S(inner)[1])/2]);
-    const ala = [129,358].map(i => F.loc(S(i))).reduce((a,q) => Math.abs(q[0]-eyeC[0]) < Math.abs(a[0]-eyeC[0]) ? q : a);
-    const iris = IRIS.map(i => F.loc(S(i))).filter(q => Math.hypot(q[0]-eyeC[0], q[1]-eyeC[1]) < .12);
-    if (iris.length < 3) continue;
-    // 눈동자는 시선에 따라 움직이므로, 정면을 볼 때(눈동자가 눈 가운데쯤) 위치 비율만 천천히 배우고 그 비율로 고정
-    const qi = F.loc(S(inner)), qo = F.loc(S(outer)), span = qo[0]-qi[0];
-    const irisC = iris.reduce((a,q) => [a[0]+q[0]/iris.length, a[1]+q[1]/iris.length], [0,0]);
-    const fC = (irisC[0]-qi[0])/span, fOut = (iris.reduce((a,q) => Math.abs(q[0]) > Math.abs(a[0]) ? q : a)[0]-qi[0])/span;
-    if (fC > .4 && fC < .6 && fOut > .5 && fOut < .85) irisF[sd] += (fOut - irisF[sd])*.05;
-    const irisOut = [qi[0]+span*irisF[sd], qi[1]+(qo[1]-qi[1])*irisF[sd]];                 // 눈동자 바깥쪽 끝 (얼굴에 고정)
-    const browY = brow.reduce((s,i) => s + F.loc(S(i))[1], 0) / brow.length;             // 눈썹 높이
-    const corner = F.loc(S(outer));
-    for (const thru of [[ala[0], ala[1]-1], irisOut, corner]){
-      const dx = thru[0]-ala[0], dy = thru[1]-ala[1]; if (Math.abs(dy) < 1e-4) continue;
-      const at = y => [ala[0] + dx*(y-ala[1])/dy, y];
-      lines.push([at(eyeC[1]-.02), at(browY-.07), at(browY)]);   // 얼굴 축 좌표로 저장 → 얼굴이 움직여도 그 자리에 붙음
+  // 정면을 보고 손이 없고 눈을 뜬 때만 3점 위치를 (다시) 계산해 눈썹 기준으로 기억 (몇 프레임 늦게 반영 → 손 들어오는 순간의 찌그러짐 제외)
+  const steady = !HS.near && blink < .3 && Math.abs(lastSt.yaw) < .06;
+  if (steady){
+    const fresh = {};
+    for (const [outer, inner, brow, sd] of [[33,133,BROW_R,"R"],[263,362,BROW_L,"L"]]){
+      const eyeC = F.loc([(S(outer)[0]+S(inner)[0])/2, (S(outer)[1]+S(inner)[1])/2]);
+      const ala = [129,358].map(i => F.loc(S(i))).reduce((a,q) => Math.abs(q[0]-eyeC[0]) < Math.abs(a[0]-eyeC[0]) ? q : a);
+      const iris = IRIS.map(i => F.loc(S(i))).filter(q => Math.hypot(q[0]-eyeC[0], q[1]-eyeC[1]) < .12);
+      if (iris.length < 3) continue;
+      // 눈동자는 시선에 따라 움직이므로, 정면을 볼 때(눈동자가 눈 가운데쯤) 위치 비율만 천천히 배우고 그 비율로 고정
+      const qi = F.loc(S(inner)), qo = F.loc(S(outer)), span = qo[0]-qi[0];
+      const irisC = iris.reduce((a,q) => [a[0]+q[0]/iris.length, a[1]+q[1]/iris.length], [0,0]);
+      const fC = (irisC[0]-qi[0])/span, fOut = (iris.reduce((a,q) => Math.abs(q[0]) > Math.abs(a[0]) ? q : a)[0]-qi[0])/span;
+      if (fC > .4 && fC < .6 && fOut > .5 && fOut < .85) irisF[sd] += (fOut - irisF[sd])*.05;
+      const irisOut = [qi[0]+span*irisF[sd], qi[1]+(qo[1]-qi[1])*irisF[sd]];
+      const browY = brow.reduce((s,i) => s + F.loc(S(i))[1], 0) / brow.length;
+      const C = browCenter(S, sd);
+      fresh[sd] = [[ala[0], ala[1]-1], irisOut, F.loc(S(outer))].map(thru => {     // ① 위로 곧게 ② 눈동자 바깥 ③ 눈꼬리
+        const dx = thru[0]-ala[0], dy = thru[1]-ala[1];
+        return toAnchor(C, F.w([ala[0] + dx*(browY-ala[1])/dy, browY]));
+      });
+    }
+    browAnchorHist.push(fresh); if (browAnchorHist.length > 5) browAnchorHist.shift();
+    const old = browAnchorHist[0];
+    for (const sd of ["R","L"]) if (old[sd]){
+      if (!browAnchor[sd]) browAnchor[sd] = old[sd].map(a => ({...a}));
+      else browAnchor[sd].forEach((a,k) => { a.s += (old[sd][k].s - a.s)*.1; a.off += (old[sd][k].off - a.off)*.1; });
     }
   }
-  browMapHist.push(lines); if (browMapHist.length > 5) browMapHist.shift(); browMapCache = browMapHist[0];   // 몇 프레임 전 값을 기억
-  drawBrowLines(lines, F, unit);
-}
-function drawBrowLines(lines, F, unit){
-  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.2; ctx.setLineDash([3,4]);
-  for (const [a, b, d] of lines){
-    const p0 = F.w(a), p1 = F.w(b), dot = F.w(d);
-    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
-    ctx.beginPath(); ctx.arc(dot[0], dot[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill();
+  // 그리기: 지금 눈썹 위의 3점 + 콧볼에서 그 점을 향하는 축
+  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
+  for (const sd of ["R","L"]){
+    const A = browAnchor[sd]; if (!A) continue;
+    const C = browCenter(S, sd), eye = S(sd === "R" ? 33 : 263);
+    const ala = [129,358].map(S).reduce((a,q) => Math.hypot(q[0]-eye[0], q[1]-eye[1]) < Math.hypot(a[0]-eye[0], a[1]-eye[1]) ? q : a);
+    for (const a of A){
+      const dot = fromAnchor(C, a), v = [dot[0]-ala[0], dot[1]-ala[1]], L = Math.hypot(v[0], v[1]) || 1;
+      const p0 = [ala[0]+v[0]*.55, ala[1]+v[1]*.55], p1 = [dot[0]+v[0]/L*unit*.06, dot[1]+v[1]/L*unit*.06];
+      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+      ctx.beginPath(); ctx.arc(dot[0], dot[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill();
+    }
   }
+  ctx.restore();
+}
+// ---- 입술 6점 축: 양쪽 입꼬리 · 윗입술 산 2개 · 산 사이 골 · 아랫입술 가운데 (얼굴 가운데선 기준 좌우 대칭) ----
+let lipHist = [], lipCache = null;
+function drawLipMap(S, unit){
+  const F = faceFrame(S), L = i => F.loc(S(i));
+  if (!HS.near){
+    const mid = (L(2)[0] + L(152)[0]) / 2;                            // 얼굴 가운데선 (코 밑 ~ 턱 끝)
+    const cR = L(61), cL = L(291), pR = L(37), pL = L(267);
+    const sym = (a, b) => ({X: (Math.abs(a[0]-mid) + Math.abs(b[0]-mid))/2, Y: (a[1]+b[1])/2});
+    lipHist.push({mid, c: sym(cR, cL), p: sym(pR, pL), top: L(0)[1], bot: L(17)[1], nose: L(2)[1]});
+    if (lipHist.length > 5) lipHist.shift(); lipCache = lipHist[0];
+  }
+  const M = lipCache; if (!M) return;
+  const sR = Math.sign(L(61)[0] - M.mid) || -1;                     // 사람 오른쪽(61번)이 가운데선의 어느 쪽인지
+  const W = (x, y) => F.w([M.mid + x, y]);
+  const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  const dot = p => { ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill(); };
+  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
+  seg(W(0, M.nose + .03), W(0, M.bot + .08));                                       // 세로 가운데선 (좌우 대칭 기준)
+  seg(W(-M.c.X - .05, M.c.Y), W(M.c.X + .05, M.c.Y));                                // 입꼬리 수평선
+  ctx.setLineDash([]); seg(W(-M.p.X, M.p.Y), W(M.p.X, M.p.Y));                       // 양쪽 산 높이선
+  for (const p of [W(sR*M.c.X, M.c.Y), W(-sR*M.c.X, M.c.Y), W(sR*M.p.X, M.p.Y), W(-sR*M.p.X, M.p.Y), W(0, M.top), W(0, M.bot)]) dot(p);
   ctx.restore();
 }
 // ---- 거울 복사: 방금 그린 쪽의 실제 선을 좌우로 뒤집어 반대쪽에 흰 점선으로 ----
@@ -713,18 +775,31 @@ const PAIRED = new Set(["brow","shadow","liner","blush","contour"]);
 let turn = {key:null, side:"L", n:{R:0, L:0}};
 function turnNow(){
   const key = look + ":" + lookK;
-  if (turn.key !== key) turn = {key, side:"L", n:{R:0, L:0}};       // 단계마다 화면 왼쪽부터
+  if (turn.key !== key) turn = {key, side:"L", n:{R:0, L:0, C:0}};       // 단계마다 화면 왼쪽부터
   return turn;
 }
+// 나누어 바르기: 단계마다 몇 번에 나눠 바를지 (룩 데이터에 coats가 있으면 그 값, 없으면 부위 기본값)
+const COATS = {brow:3, shadow:2, liner:1, blush:2, contour:2, lip:2};
+const coatsOf = st => st.coats || COATS[st.part] || 1;
+const coatsSay = c => c === 1 ? "한 번에 얇게 그리세요" : `${c}회에 나누어 바르세요`;
+function stepDone(){
+  const st = LOOKS[look].steps[lookK], c = coatsOf(st), t = turnNow();
+  return PAIRED.has(st.part) ? (t.n.L >= c && t.n.R >= c) : t.n.C >= c;
+}
 function turnText(){
-  if (!look || lookK < 0 || !PAIRED.has(LOOKS[look].steps[lookK].part)) return "";
-  const t = turnNow(), nm = x => x === "R" ? "오른쪽" : "왼쪽";
-  return `좌우 번갈아 · 화면 왼쪽 ${t.n.L}회 · 오른쪽 ${t.n.R}회 → 이번엔 화면 ${nm(t.side)}`;
+  if (!look || lookK < 0) return "";
+  const st = LOOKS[look].steps[lookK], c = coatsOf(st), t = turnNow(), nm = x => x === "R" ? "오른쪽" : "왼쪽", m = v => Math.min(v, c);
+  if (!PAIRED.has(st.part)) return `${coatsSay(c)} · ${m(t.n.C)}/${c}` + (stepDone() ? " · 충분합니다 ✓" : "");
+  const head = `${coatsSay(c)} · 화면 왼쪽 ${m(t.n.L)}/${c} · 오른쪽 ${m(t.n.R)}/${c}`;
+  return head + (stepDone() ? " · 충분합니다 ✓ 다음으로" : ` → 이번엔 화면 ${nm(t.side)}`);
 }
 function onStroke(side){                                             // 손을 뗄 때마다: 그린 쪽 횟수 +1, 차례는 반대쪽으로
-  if (!look || lookK < 0 || !PAIRED.has(LOOKS[look].steps[lookK].part) || !side) return;
-  const t = turnNow(); t.n[side]++; t.side = side === "R" ? "L" : "R";
+  if (!look || lookK < 0) return;
+  const st = LOOKS[look].steps[lookK], t = turnNow(), was = stepDone();
+  if (PAIRED.has(st.part)){ if (!side) return; t.n[side]++; t.side = side === "R" ? "L" : "R"; }
+  else t.n.C++;
   $("#lkTurn").textContent = turnText();
+  if (!was && stepDone()){ flash("충분합니다 / 다음 단계로 넘어가세요 (화면을 톡 치거나 '다음')", 4000); speak("충분합니다. 다음 단계로 넘어가세요."); }
 }
 function drawTurnLabel(o, S, unit, side){
   const k = side === "R" ? 0 : 1;
@@ -747,7 +822,7 @@ function drawShapes(S, unit){
       else if (k > lookK){ ctx.save(); ctx.globalAlpha *= .4; drawOutline(st, S, unit); ctx.restore(); }
     });
     const cur = steps[lookK];
-    if (PAIRED.has(cur.part)){                                          // 좌우 번갈아: 이번 차례 쪽만 금색으로 강조
+    if (PAIRED.has(cur.part) && !stepDone()){                           // 좌우 번갈아: 이번 차례 쪽만 금색으로 강조
       const t = turnNow(), other = t.side === "R" ? "L" : "R";
       drawPart(cur, S, unit, false);
       ctx.save(); ctx.globalAlpha *= .5; drawOutline(cur, S, unit, other); ctx.restore();
@@ -819,7 +894,7 @@ function showLook(){
   $("#lkDots").innerHTML = L.steps.map((_,k) => `<i class="${k<lookK?"done":k===lookK?"now":""}"></i>`).join("");
   $("#lkNext").textContent = lookK === L.steps.length-1 ? "완성" : "다음";
   step = s.zoom; // 확대가 켜져 있으면 이 단계 부위로 이동
-  speak(`${lookK+1}단계, ${s.title}. ${s.say} ${s.tip||""}`);
+  speak(`${lookK+1}단계, ${s.title}. ${s.say} ${coatsSay(coatsOf(s))}. ${s.tip||""}`);
 }
 
 const snap = document.createElement("canvas"), sctx = snap.getContext("2d");
@@ -964,7 +1039,7 @@ const grab = document.createElement("canvas"), gctx = grab.getContext("2d", {wil
 // 안내 카드: " / "로 나뉜 항목을 줄마다 아이콘과 함께 (✓ 잘 됨, ● 고칠 것, ▸ 안내)
 function flash(t, ms, head){
   const items = String(t).split(" / ").filter(Boolean);
-  const kind = x => /좋습니다|맞아요/.test(x) ? ["ok","✓"] : /짧아요|처졌어요|넘침|더$|낮음|높음|낮아요|기울었/.test(x) ? ["bad","●"] : ["info","▸"];
+  const kind = x => /좋습니다|맞아요|충분합니다/.test(x) ? ["ok","✓"] : /짧아요|처졌어요|넘침|더$|낮음|높음|낮아요|기울었/.test(x) ? ["bad","●"] : ["info","▸"];
   const esc = x => x.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
   msg.innerHTML = (head ? `<div class="hd">${esc(head)}</div>` : "") + items.map(x => { const [k, ic] = kind(x); return `<div class="it ${k}"><span class="ic">${ic}</span><span>${esc(x)}</span></div>`; }).join("");
   clearTimeout(flashT); flashT = setTimeout(() => { if (!reg) msg.textContent = ""; }, ms||2500);
