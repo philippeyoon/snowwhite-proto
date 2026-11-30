@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v3.2</title>
+<title>Mirror on the Phone · 시제품 v3.3</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -516,22 +516,59 @@ function drawPart(o, S, unit, active){
 }
 function drawGuides(){
   if (!out[33]) return;
-  const hideFor = performance.now() - handFaceT;
-  if (hideFor < 250) return;                                  // 손이 얼굴 근처 → 숨김 (손을 떼면 0.25초 뒤 다시 표시)
-  ctx.globalAlpha = Math.min(1, (hideFor-250)/150);           // 손을 뗀 뒤 0.3초 동안 서서히 나타남
   const S = i => toScr(out[i]);
   const unit = Math.hypot(S(263)[0]-S(33)[0], S(263)[1]-S(33)[1]);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const hideFor = performance.now() - handFaceT;
+  if (hideFor >= 250){                                        // 손이 얼굴 근처 → 모양·색 숨김 (손을 떼면 0.25초 뒤 다시 표시)
+    ctx.globalAlpha = Math.min(1, (hideFor-250)/150);
+    drawShapes(S, unit);
+    ctx.globalAlpha = 1;
+  }
+  drawRefLines(S, unit);                                      // 흰 기준선은 손이 와도 계속 보임 (그리는 동안의 기준)
+}
+// ---- 흰 기준선: 양쪽 꼬리 끝점(길이)과 그 둘을 이은 수평선(높이). 얼굴 축 기준으로 좌우 대칭이 되게 맞춤 ----
+function refTargets(o, S, unit){
+  if (o.part === "brow") return [[70,46],[300,276]].map(([a,b]) => [(S(a)[0]+S(b)[0])/2, (S(a)[1]+S(b)[1])/2]);
+  if (o.part === "liner") return [[33,133],[263,362]].map(([outer,inner]) => {
+    const ou = S(outer), n = S(inner), dx = ou[0]-n[0], dy = ou[1]-n[1], len = Math.hypot(dx,dy);
+    const ang = Math.atan2(dy,dx) + (ou[0] < n[0] ? o.lift : -o.lift);
+    return [ou[0]+Math.cos(ang)*len*o.wing, ou[1]+Math.sin(ang)*len*o.wing];
+  });
+  return null;
+}
+function drawRefLines(S, unit){
+  let o = null;
+  if (look){ if (lookK < 0) return; o = LOOKS[look].steps[lookK]; }
+  else if (step === "brow") o = {part:"brow", ...DEF.brow};
+  else if (step === "eye") o = {part:"liner", ...DEF.liner};
+  if (!o) return;
+  const T = refTargets(o, S, unit); if (!T) return;
+  // 얼굴 축(두 눈 바깥 꼬리를 이은 방향)으로 좌표를 바꿔 양쪽을 평균 → 완전 대칭인 목표점
+  const a = S(33), b = S(263), c = [(a[0]+b[0])/2, (a[1]+b[1])/2], L = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1;
+  const e = [(b[0]-a[0])/L, (b[1]-a[1])/L], n = [-e[1], e[0]];
+  const loc = p => [(p[0]-c[0])*e[0]+(p[1]-c[1])*e[1], (p[0]-c[0])*n[0]+(p[1]-c[1])*n[1]];
+  const q0 = loc(T[0]), q1 = loc(T[1]), X = (Math.abs(q0[0])+Math.abs(q1[0]))/2, Y = (q0[1]+q1[1])/2;
+  const tgt = [Math.sign(q0[0])||-1, Math.sign(q1[0])||1].map(sg => [c[0]+e[0]*sg*X+n[0]*Y, c[1]+e[1]*sg*X+n[1]*Y]);
+  const tick = unit*.07;
+  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.5; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
+  ctx.beginPath(); ctx.moveTo(tgt[0][0], tgt[0][1]); ctx.lineTo(tgt[1][0], tgt[1][1]); ctx.stroke();   // 수평(높이) 기준
+  for (const p of tgt){                                                                               // 끝점(길이) 표시: 세로 눈금
+    ctx.beginPath(); ctx.moveTo(p[0]-n[0]*tick, p[1]-n[1]*tick); ctx.lineTo(p[0]+n[0]*tick, p[1]+n[1]*tick); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawShapes(S, unit){
   if (look){
     const steps = LOOKS[look].steps;
     if (lookK < 0){                                                     // 준비물 화면: 완성될 룩을 색과 모양으로 미리 보여줌
       for (const st of steps){ drawPart(st, S, unit, false); drawOutline(st, S, unit); }
-      ctx.globalAlpha = 1; return;
+      return;
     }
     // 손을 떼고 있을 때: 룩 전체의 모양과 색을 보여주고, 지금 단계만 금색으로 강조
     steps.forEach((st, k) => { if (k !== lookK){ drawPart(st, S, unit, false); drawOutline(st, S, unit); } });
     drawPart(steps[lookK], S, unit, true);                              // 지금 단계: 금색 가이드
-    ctx.globalAlpha = 1; return;
+    return;
   }
   const show = k => step === "all" || step === k;
   const P = (part, extra) => drawPart({part, ...DEF[part], ...(extra||{})}, S, unit, true);
@@ -540,7 +577,6 @@ function drawGuides(){
   if (show("lip")) P("lip");
   if (show("cheek")) P("blush");
   if (show("contour")) P("contour");
-  ctx.globalAlpha = 1;
 }
 // 룩의 색으로 테두리 (진하게): 시작 화면에서 모양을 알아보기 쉽게
 const solid = c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, "rgba($1,$2,$3,.9)");
