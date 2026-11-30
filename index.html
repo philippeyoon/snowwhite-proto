@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.6</title>
+<title>Mirror on the Phone · 시제품 v2.7</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -40,8 +40,17 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #lookPanel.show{display:block}
 /* 가로 화면(PC·태블릿): 왼쪽 옆으로 / 세로 화면(휴대폰): 맨 위로 → 얼굴 가운데를 가리지 않음 */
 /* 안내 상자 위치는 세 곳 중에서 사용자가 고름: 왼쪽 세로 / 아래 가로 / 오른쪽 세로 */
-#lookPanel.pos-L{left:12px;right:auto;top:50%;transform:translateY(-50%);bottom:auto!important;width:min(300px,42vw)}
-#lookPanel.pos-R{right:12px;left:auto;top:50%;transform:translateY(-50%);bottom:auto!important;width:min(300px,42vw)}
+#lookPanel.pos-L{left:12px;right:auto;top:50%;transform:translateY(-50%);bottom:auto!important;width:min(190px,34vw)}
+#lookPanel.pos-R{right:12px;left:auto;top:50%;transform:translateY(-50%);bottom:auto!important;width:min(190px,34vw)}
+/* 좌우 위치: 좁고 위아래로 긴 상자, 글은 좁은 줄로 내려가며 읽힘 */
+#lookPanel.pos-L.show,#lookPanel.pos-R.show{display:flex;flex-direction:column;min-height:min(64vh,520px);max-height:80vh;overflow:auto}
+#lookPanel.pos-L .top,#lookPanel.pos-R .top{flex-direction:column;align-items:flex-start}
+#lookPanel.pos-L .top .pos,#lookPanel.pos-R .top .pos{flex-direction:column;width:100%;margin:2px 0 0}
+#lookPanel.pos-L .top .pos button,#lookPanel.pos-R .top .pos button{width:100%;text-align:left}
+#lookPanel.pos-L h3,#lookPanel.pos-R h3{font-size:18px;line-height:1.35}
+#lookPanel.pos-L #lkSay,#lookPanel.pos-R #lkSay{font-size:15px;line-height:1.6}
+#lookPanel.pos-L #lkTip,#lookPanel.pos-R #lkTip{line-height:1.55}
+#lookPanel.pos-L .nav,#lookPanel.pos-R .nav{flex-direction:column;margin-top:auto;padding-top:10px}
 #lookPanel.pos-B{width:min(94vw,860px)}
 #lookPanel.pos-B.show{display:grid;grid-template-columns:1fr minmax(150px,200px);column-gap:16px}
 #lookPanel.pos-B .nav{grid-column:2;grid-row:1 / span 6;align-self:center;margin:0}
