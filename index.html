@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.7</title>
+<title>Mirror on the Phone · 시제품 v4.8</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -149,6 +149,7 @@ body:not(.debug) #hud{display:none}
   <nav class="legal"><a href="about.html">About &amp; Pricing</a><a href="terms.html">Terms</a><a href="refund.html">Refunds</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a></nav>
 </div>
 <video id="cam" playsinline muted style="display:none"></video>
+<svg width="0" height="0" style="position:absolute"><filter id="sharp"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -0.15 0 -0.15 1.6 -0.15 0 -0.15 0"/></filter></svg>
 
 <script type="module">
 {
@@ -172,7 +173,7 @@ const GUIDE_IDX = [...new Set([2,152,129,358,468,469,470,471,472,473,474,475,476
 const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO]);
 
 let face, hands, step = "all", zoomOn = false, zoomSide = "L";
-let zoomMul = 1, zoomPan = [0,0], zoomLock = null, dragged = false; // 확대 배율, 끌어서 옮긴 정도, 고정한 위치
+let zoomMul = 1, zoomPan = [0,0], zoomLock = null, dragged = false, zoomAtLimit = false, hwZoom = 1; // 확대 배율, 끌어서 옮긴 정도, 고정한 위치
 let keys = [];             // 각도·표정별 얼굴 지도 {name, yaw, pitch, pts, eyesClosed, mouthOpen}
 let reg = null;            // 진행 중인 자동 등록 상태
 let pitchBase = 0, jaw = 0, usedKey = "-", lastSt = {yaw:0, pitch:0};
@@ -187,7 +188,7 @@ const REG_STAGES = [
 ];
 let out = {};              // 화면에 그리는 최종 점 (영상 픽셀 좌표)
 let lastSeen = 0, mode = "-", blink = 0;
-let procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
+let sharpOK = true, zoomT = 0, procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
 
 async function loadModels(){
   const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
@@ -429,7 +430,10 @@ function setCrop(){
     let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
     for (const p of region){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
     let w = Math.min(Math.max(Math.max(x1-x0, (y1-y0)*ca)*3.6, vw*.34), vw); // 기본은 약 3배 확대
-    w = Math.min(Math.max(w / zoomMul, vw*.15), vw);                              // ＋로 더 키워도 최대 약 6.5배 (그 이상은 화질이 깨짐)
+    // 화질 한도: 카메라 화소 1개가 화면 화소 3개 넘게 늘어나면 뭉개지므로, 그보다 더는 확대하지 않음
+    const wMin = Math.min(vw, Math.max(vw*.15, cw/3));
+    zoomAtLimit = w / zoomMul <= wMin + 1;
+    w = Math.min(Math.max(w / zoomMul, wMin), vw);
     let h = w/ca; if (h > vh){ h = vh; w = h*ca; }
     let cx=(x0+x1)/2, cy=(y0+y1)/2;
     if (zoomLock){ cx = zoomLock[0]; cy = zoomLock[1]; }   // 고정: 얼굴이 움직여도 화면이 따라가지 않음
@@ -954,8 +958,12 @@ function render(now){
     setCrop();
     ctx.save(); ctx.translate(view.width,0); ctx.scale(-1,1);
     ctx.imageSmoothingQuality = "high";
+    const sharpen = zoomOn && sharpOK && view.width / crop[2] > 1.5;      // 확대해서 많이 늘릴 때만 윤곽 또렷하게
+    if (sharpen) ctx.filter = "url(#sharp)";
     ctx.drawImage(snap, crop[0], crop[1], crop[2], crop[3], 0, 0, view.width, view.height);
+    ctx.filter = "none";
     ctx.restore();
+    if (sharpen && fps && fps < 18 && now - zoomT > 3000){ sharpOK = false; }   // 보정 때문에 느려지면 끔
     const fresh = now - lastSeen < 2000;
     ctx.globalAlpha = fresh ? 1 : 0;
     drawGuides(); ctx.globalAlpha = 1;
@@ -963,7 +971,7 @@ function render(now){
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
-    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
+    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight}${hwZoom > 1 ? ` (카메라 확대 ${hwZoom.toFixed(1)}배)` : ""}${zoomOn && crop ? ` · 확대 ${(video.videoWidth/crop[2]).toFixed(1)}배(화소 늘림 ${(view.width/crop[2]).toFixed(1)}배${zoomAtLimit ? ", 한도" : ""})` : ""} · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
   }
   requestAnimationFrame(render);
 }
@@ -1288,11 +1296,31 @@ document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click"
   step = b.dataset.step; mirrorG = null; marks = []; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
 }));
 $("#zoom").addEventListener("click", e => {
-  zoomOn = !zoomOn; e.target.classList.toggle("on", zoomOn); showZoomCtl();
+  zoomOn = !zoomOn; zoomT = performance.now(); e.target.classList.toggle("on", zoomOn); showZoomCtl();
   // 확대 중에는 고화질(1080p)로 받아 흐려지지 않게, 끄면 720p로 되돌려 배터리 절약. 지원 안 하는 카메라는 그대로
   const tr = video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
-  if (tr && tr.applyConstraints) tr.applyConstraints(zoomOn ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}}).catch(() => {});
+  if (tr && tr.applyConstraints) applyCamZoom(tr, zoomOn);
 });
+// 확대할 때: ① 카메라가 지원하는 가장 높은 해상도로 받고 ② 카메라 자체 확대(지원 기기만)를 얼굴 전체가 화면에 남는 만큼만 씀
+async function applyCamZoom(tr, on){
+  const caps = tr.getCapabilities ? tr.getCapabilities() : {};
+  try {
+    if (on){
+      const mw = caps.width && caps.width.max ? Math.min(caps.width.max, 3840) : 3840, mh = caps.height && caps.height.max ? Math.min(caps.height.max, 2160) : 2160;
+      await tr.applyConstraints({width:{ideal:mw}, height:{ideal:mh}});
+    } else await tr.applyConstraints({width:{ideal:1280}, height:{ideal:720}});
+  } catch(_){}
+  hwZoom = 1;
+  if (caps.zoom && caps.zoom.max > caps.zoom.min){
+    let z = caps.zoom.min;
+    if (on && out[234] && video.videoWidth){
+      const faceW = Math.abs(out[454][0]-out[234][0]), fit = video.videoWidth / (faceW*1.8);   // 얼굴 폭의 1.8배가 화면에 남게
+      z = Math.max(caps.zoom.min, Math.min(caps.zoom.max, caps.zoom.min*fit));
+    }
+    try { await tr.applyConstraints({advanced:[{zoom: z}]}); hwZoom = z / caps.zoom.min; } catch(_){}
+    out = {}; crop = null; prevStab = null; outHist = []; shapeTpl = {};                       // 화면 배율이 바뀌었으니 점을 새로 잡음
+  }
+}
 $("#check").addEventListener("click", () => checkBalance(false));
 const showPro = () => { $("#pro").textContent = proOn ? "정밀 도구 켬" : "정밀 도구 끔"; $("#pro").classList.toggle("on", proOn); };
 $("#pro").addEventListener("click", () => { proOn = !proOn; try { localStorage.setItem("mop_pro", proOn ? "1" : "0"); } catch(_){} showPro(); });
@@ -1300,7 +1328,7 @@ showPro();
 $("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; zoomPan = [0,0]; zoomLock = null; $("#zfix").classList.remove("on"); $("#zfix").textContent = "위치 고정"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
 // 확대 조절: 끌기 = 위치 이동, 두 손가락 벌리기/마우스 휠/＋－ = 크기, 위치 고정 = 얼굴 따라가기 멈춤
 const zoomBy = f => { zoomMul = Math.min(2.5, Math.max(.5, zoomMul*f)); };
-$("#zin").addEventListener("click", () => zoomBy(1.25));
+$("#zin").addEventListener("click", () => { if (zoomAtLimit){ flash("카메라 화질 한도까지 확대했어요 / 더 크게 보려면 휴대폰을 얼굴 가까이 대 주세요", 3000); return; } zoomBy(1.25); });
 $("#zout").addEventListener("click", () => zoomBy(1/1.25));
 $("#zfix").addEventListener("click", e => {
   if (zoomLock){ zoomLock = null; zoomPan = [0,0]; }
