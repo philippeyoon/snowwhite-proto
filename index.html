@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.0</title>
+<title>Mirror on the Phone · 시제품 v4.1</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -267,7 +267,7 @@ function process(now){
     let dmin = Infinity;
     let qn = null;
     for (const q of handPts){ const dx = q[0]-cx, dy = q[1]-cy, r = Math.hypot(dx/a, dy/b), dd = r <= 1 ? 0 : (1-1/r)*Math.hypot(dx,dy); if (dd < dmin || (dd === dmin && qn && Math.abs(dx) < Math.abs(qn[0]-cx))){ dmin = dd; qn = q; } }
-    if (qn && dmin/pxPerCm < 5) lastHandSide = (qn[0] < cx) === (P[33][0] < P[263][0]) ? "R" : "L"; // 사람 기준 오른쪽(R)/왼쪽(L)
+    // 어느 쪽을 그렸는지는 아래 '획 세기'에서 그리는 동안의 투표로만 정함 (손을 빼는 동안 반대쪽으로 바뀌지 않게)
     const cm = dmin / pxPerCm; handCm = cm;
     // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
     if (cm < 2) { handNear = true; handFaceT = now; marks = []; } else handNear = false;
