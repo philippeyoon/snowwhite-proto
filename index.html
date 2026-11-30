@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v5.1</title>
+<title>Mirror on the Phone · 시제품 v5.2</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -221,7 +221,7 @@ const inBoxesWide = p => HS.boxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]
 //  near: 손이 얼굴에서 2cm 안 → 모양·색 숨김, 획 세기 / nearT: 마지막으로 가까웠던 시각
 //  cm: 얼굴까지 거리 / side: 방금 그린 쪽(R·L) / stroke: 지금 그리는 중인 획
 const HS = {pts:[], tips:[], boxes:[], seenT:-1e9, present:false, wasPresent:false, near:false, nearT:-1e9, cm:Infinity, side:null, stroke:null};
-let lastP = null, prevStab = null, outHist = [], shapeTpl = {};
+let handSnap = null, handSnapHist = [], lastP = null, prevStab = null, outHist = [], shapeTpl = {};
 
 // ---- mm 자 맞추기: 성인의 검은 눈동자 지름은 사람마다 거의 같음(약 11.7mm) → 이것을 자로 써서 눈꼬리 간격(mm)을 사람마다 계산 ----
 const IRIS_MM = 11.7, scaleSamples = [];
@@ -326,6 +326,24 @@ function process(now){
   };
   const fitPose = fitter(nearest), fitClosed = fitter(closedKey), fitOpen = fitter(openKey);
   usedKey = nearest ? nearest.name : "-";
+  // ---- 손 고정 모드: 손이 얼굴 2cm 안에 있는 동안 안내선 전체를 '손 오기 직전 모양' 그대로 고정하고,
+  //      손에서 먼 기준점으로 잰 얼굴 전체 움직임만큼만 통째로 옮김 (찌그러짐·떨림 없음, 얼굴 등록 없이도 따라감)
+  if (!HS.near){
+    if (Object.keys(out).length){ const stab = {}; for (const i of STABLE) stab[i] = P[i];
+      handSnap = lagged(handSnapHist, {out: Object.assign({}, out), stab}); }          // 몇 프레임 전 모양 (손 들어오는 순간의 찌그러짐 제외)
+  } else if (handSnap){
+    const T = robustFit(handSnap.stab, P);
+    if (T){
+      const fw = Math.hypot(P[263][0]-P[33][0], P[263][1]-P[33][1]), nx = {};
+      for (const i of GUIDE_IDX){
+        const t = handSnap.out[i]; if (!t) continue;
+        const q = T(t), o = out[i] || q, r = Math.hypot(q[0]-o[0], q[1]-o[1]) / (fw*.035), al = Math.min(1, Math.max(.2, r*r));   // 작은 떨림은 더 천천히
+        nx[i] = [o[0]+(q[0]-o[0])*al, o[1]+(q[1]-o[1])*al];
+      }
+      out = nx; mode = "손 고정 (얼굴 움직임만 따라감)"; usedKey = "손 오기 전 모양";
+      return;
+    }
+  }
   // 손 모드인데 맞출 기준이 없으면(지도 미등록, 또는 손이 얼굴을 너무 많이 가림) 찌그러진 선 대신 직전 선을 유지
   if (HS.near && !fitPose && Object.keys(out).length){             // 손이 얼굴 가까이 있는 동안만 멈춤 (떼면 바로 따라감)
     mode = keys.length ? "정지 (손이 얼굴을 많이 가림)" : "정지 (얼굴 등록을 하면 손이 있어도 선이 따라옵니다)";
@@ -599,6 +617,21 @@ function lagged(store, v){ store.push(v); if (store.length > LAG) store.shift();
 // 손이 얼굴 가까이 오면 손 근처 점(눈썹·눈꼬리 등)이 찌그러짐. 그래서 손이 없을 때의 위치(몇 프레임 전)를 기억해 두고,
 // 손이 있는 동안은 손에서 먼 기준점(이마·코·턱·볼 등)으로 잰 '얼굴 전체 움직임(회전·크기·이동)'만큼만 옮겨서 그림
 const VID = i => out[i];
+// 손에서 먼 기준점으로 '얼굴 전체 움직임'(회전·크기·이동)을 잼: 손 주변 점을 빼고 맞춘 뒤, 많이 벗어난 점을 두 번 걸러 다시 맞춤
+function robustFit(stab, P){
+  let idx = STABLE.filter(i => stab[i] && !inBoxesWide(P[i]));
+  if (idx.length < 5) idx = STABLE.filter(i => stab[i] && !inBoxes(P[i]));
+  if (idx.length < 4) return null;
+  const fit = ids => fitSim(ids.map(i => stab[i]), ids.map(i => P[i]));
+  let T = fit(idx);
+  for (let it = 0; it < 2; it++){
+    const r = idx.map(i => { const q = T(stab[i]); return Math.hypot(q[0]-P[i][0], q[1]-P[i][1]); });
+    const med = r.slice().sort((x,y) => x-y)[r.length>>1], keep = idx.filter((_,k) => r[k] <= Math.max(2*med, 2));
+    if (keep.length < 4 || keep.length === idx.length) break;
+    idx = keep; T = fit(idx);
+  }
+  return T;
+}
 function makeRigid(){ return {hist:[], snap:null}; }
 function rigidPts(Rg, key, live){                                   // live: 영상 좌표 점 배열 (손 없을 때 새로 계산한 값)
   if (!HS.near && live){
@@ -607,19 +640,8 @@ function rigidPts(Rg, key, live){                                   // live: 영
     return live;
   }
   if (!Rg.snap || Rg.snap.key !== key) return live;
-  // 손 상자 안의 점은 빼고 맞춘 뒤, 맞춤에서 많이 벗어난 점(손 때문에 찌그러진 점)을 두 번 걸러내고 다시 맞춤
-  let idx = STABLE.filter(i => !inBoxesWide(lastP[i]));              // 손 주변을 넓게 빼고, 남는 점이 너무 적으면 손 상자만 뺌
-  if (idx.length < 5) idx = STABLE.filter(i => !inBoxes(lastP[i]));
-  if (idx.length < 4) return Rg.snap.pts;
-  const fit = ids => fitSim(ids.map(i => Rg.snap.stab[i]), ids.map(i => lastP[i]));
-  let T = fit(idx);
-  for (let it = 0; it < 2; it++){
-    const r = idx.map(i => { const q = T(Rg.snap.stab[i]); return Math.hypot(q[0]-lastP[i][0], q[1]-lastP[i][1]); });
-    const med = r.slice().sort((x,y) => x-y)[r.length>>1], keep = idx.filter((_,k) => r[k] <= Math.max(2*med, 2));
-    if (keep.length < 4 || keep.length === idx.length) break;
-    idx = keep; T = fit(idx);
-  }
-  return Rg.snap.pts.map(T);
+  const T = robustFit(Rg.snap.stab, lastP);
+  return T ? Rg.snap.pts.map(T) : Rg.snap.pts;
 }
 const RG = {ref: makeRigid(), brow: makeRigid(), lip: makeRigid(), mirror: makeRigid()};
 // ---- 흰 기준선: 양쪽 꼬리 끝점(길이)과 그 둘을 이은 수평선(높이). 얼굴 축 기준으로 좌우 대칭이 되게 맞춤 ----
@@ -937,9 +959,9 @@ function showLook(){
     $("#lkDots").innerHTML = "";
     $("#lkTitle").textContent = "준비물"; $("#lkTurn").textContent = "";
     $("#lkSay").innerHTML = "<ul>" + L.prep.map(x => `<li>${x}</li>`).join("") + "</ul>";
-    $("#lkTip").textContent = "시작하면 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
+    $("#lkTip").textContent = "손을 얼굴에 대면 안내선이 그 자리에 고정되고, 손을 얼굴에서 떼면 다시 내 얼굴에 맞춰 확인해요. 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
     $("#lkNext").textContent = "시작";
-    speak(`${L.name}. 준비물을 꺼내 주세요. ${L.prep.join(", ")}.`);
+    speak(`${L.name}. 준비물을 꺼내 주세요. ${L.prep.join(", ")}. 손을 얼굴에 대면 안내선이 고정되고, 손을 떼면 다시 맞춰 확인합니다.`);
     return;
   }
   const s = L.steps[lookK];
@@ -1195,6 +1217,9 @@ $("#go").addEventListener("click", async () => {
     ld.textContent = "얼굴·손 인식 모델을 불러오는 중… (처음 한 번 10~20초)";
     await loadModels();
     $("#start").remove(); $("#bar").hidden = false;
+    // 처음 한 번만: 손과 안내선의 관계 설명
+    let seen = false; try { seen = localStorage.getItem("mop_tip_hand") === "1"; localStorage.setItem("mop_tip_hand", "1"); } catch(_){}
+    if (!seen) flash("사용 요령 / 화장할 때 손을 얼굴에 대면 안내선이 그 자리에 고정돼요 / 손을 얼굴에서 떼면 다시 내 얼굴에 맞춰 측정하고 확인해요", 9000);
     msg.textContent = "먼저 '자동 얼굴 등록'을 눌러 안내를 따라 주세요"; setTimeout(()=>msg.textContent="",3000);
     requestAnimationFrame(render);
   } catch(e){
