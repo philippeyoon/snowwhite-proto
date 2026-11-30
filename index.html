@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v3.0</title>
+<title>Mirror on the Phone · 시제품 v3.1</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -256,8 +256,8 @@ function process(now){
     let dmin = Infinity;
     for (const q of handPts){ const dx = q[0]-cx, dy = q[1]-cy, r = Math.hypot(dx/a, dy/b); dmin = Math.min(dmin, r <= 1 ? 0 : (1-1/r)*Math.hypot(dx,dy)); }
     const cm = dmin / pxPerCm; handCm = cm;
-    // 기준 하나: 얼굴에서 5cm 안이면 숨김, 5cm 밖이면 표시
-    if (cm < 5) { handNear = true; handFaceT = now; } else handNear = false;
+    // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
+    if (cm < 2) { handNear = true; handFaceT = now; } else handNear = false;
   }
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
   if (handOn && !wasHand && outHist.length) out = outHist[0];
