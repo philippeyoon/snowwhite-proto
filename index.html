@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v3.1</title>
+<title>Mirror on the Phone · 시제품 v3.2</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -615,7 +615,7 @@ function render(now){
     const fresh = now - lastSeen < 2000;
     ctx.globalAlpha = fresh ? 1 : 0;
     drawGuides(); ctx.globalAlpha = 1;
-    drawBal(now);
+    drawBal(now); autoBalance(now);
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
@@ -685,23 +685,80 @@ function balanceText(r){
     out.push(`화면 ${lowR ? "오른쪽" : "왼쪽"} 눈썹 꼬리가 약 ${mm(r.dHigh)}mm 낮아요`); }
   return {text: out.length ? out.join(" · ") : "양쪽 눈썹 균형이 좋습니다", badR, badL};
 }
+// 아이라인 꼬리: 눈 바깥 꼬리에서 바깥쪽으로 이어진 어두운 선의 끝을 찾아 길이·각도를 양쪽 비교
+function analyzeLiner(getL, Q){
+  const a = Q(33), b = Q(263), d = Math.hypot(b[0]-a[0], b[1]-a[1]), ang = Math.atan2(b[1]-a[1], b[0]-a[0]);
+  const up = [Math.sin(ang), -Math.cos(ang)];
+  const med = v => { const s = v.slice().sort((x,y)=>x-y); return s[s.length>>1]; };
+  const one = (outer, inner) => {
+    const o = Q(outer), n = Q(inner), ul = Math.hypot(o[0]-n[0], o[1]-n[1]) || 1, u = [(o[0]-n[0])/ul, (o[1]-n[1])/ul];
+    const at = (t, off) => getL(o[0]+u[0]*t*d+up[0]*off*d, o[1]+u[1]*t*d+up[1]*off*d);
+    const refs = []; for (const t of [.28,.31,.34]) for (const off of [-.02,.03,.08]) refs.push(at(t, off));
+    refs.push(at(0, -.11), at(.05, -.11));
+    const skin = med(refs), S = [], stepT = Math.max(1, d*.004)/d;
+    for (let t = -.03; t <= .24; t += stepT){                  // 눈꼬리 조금 안쪽(속눈썹 라인)부터 시작
+      let c = 0, so = 0;
+      for (let j = 0; j <= 30; j++){ const off = -.03 + .15*j/30; if ((skin - at(t, off))/skin > .28){ c++; so += off; } }
+      S.push(c >= 2 ? {t, off: so/c} : null);
+    }
+    if (S.slice(0, 6).every(x => !x)) return null;            // 눈꼬리가 안 보임
+    let end = 0, gap = 0;
+    for (let i = 0; i < S.length; i++){ if (S[i]){ end = i; gap = 0; } else if (++gap > 4) break; }
+    const e = S[end], len = Math.max(0, e.t), tip = [o[0]+u[0]*e.t*d+up[0]*e.off*d, o[1]+u[1]*e.t*d+up[1]*e.off*d];
+    return {tip, len, off:e.off, ang: Math.atan2(e.off, Math.max(len, 1e-3))*180/Math.PI};
+  };
+  const R = one(33, 133), L = one(263, 362);
+  if (!R || !L) return {ok:false, R, L};
+  const both = R.len > .04 && L.len > .04;                     // 꼬리가 짧으면 각도는 비교하지 않음
+  return {ok:true, R, L, dLen:(R.len-L.len)*MM_PER_D, dAng: both ? R.ang-L.ang : 0};
+}
+function linerText(r){
+  if (!r.ok) return {text:"아이라인이 잘 안 보입니다. 밝은 곳에서 정면을 보고 눈을 떠 주세요", badR:false, badL:false};
+  const out = []; let badR = false, badL = false; const mm = v => Math.max(1, Math.round(Math.abs(v)));
+  if (Math.abs(r.dLen) >= 1.5){ const shortR = r.dLen < 0; shortR ? badR = true : badL = true;
+    out.push(`화면 ${shortR ? "오른쪽" : "왼쪽"} 아이라인 꼬리가 약 ${mm(r.dLen)}mm 짧아요`); }
+  if (Math.abs(r.dAng) >= 7){ const lowR = r.dAng < 0; lowR ? badR = true : badL = true;
+    out.push(`화면 ${lowR ? "오른쪽" : "왼쪽"} 꼬리가 약 ${Math.round(Math.abs(r.dAng))}도 더 처졌어요`); }
+  return {text: out.length ? out.join(" · ") : "양쪽 아이라인 균형이 좋습니다", badR, badL};
+}
 // BAL-END
 let bal = null, flashT = 0;
 const grab = document.createElement("canvas"), gctx = grab.getContext("2d", {willReadFrequently:true});
 function flash(t, ms){ msg.textContent = t; clearTimeout(flashT); flashT = setTimeout(() => { if (!reg) msg.textContent = ""; }, ms||2500); }
-function checkBalance(){
-  if (!out[33] || performance.now() - lastSeen > 1000){ flash("얼굴이 보이지 않습니다"); return; }
-  if (Math.abs(lastSt.yaw) > .06){ flash("정면을 보고 다시 눌러 주세요"); speak("정면을 보고 다시 눌러 주세요"); return; }
+// 무엇을 볼지: 룩 진행 중이면 지금 단계 부위, 아니면 고른 부위 (전체면 눈썹+아이라인)
+function balanceKinds(){
+  if (look && lookK >= 0){ const p = LOOKS[look].steps[lookK].part; return p === "brow" || p === "liner" ? [p] : []; }
+  return step === "brow" ? ["brow"] : step === "eye" ? ["liner"] : ["brow","liner"];
+}
+function checkBalance(auto){
+  const kinds = balanceKinds();
+  if (!kinds.length){ if (!auto) flash("이 단계는 아직 균형 확인을 지원하지 않습니다 (눈썹·아이라인만)"); return false; }
+  if (!out[33] || performance.now() - lastSeen > 1000){ if (!auto) flash("얼굴이 보이지 않습니다"); return false; }
+  if (Math.abs(lastSt.yaw) > .06){ if (!auto){ flash("정면을 보고 다시 눌러 주세요"); speak("정면을 보고 다시 눌러 주세요"); } return false; }
   const vw = video.videoWidth, vh = video.videoHeight;
   grab.width = vw; grab.height = vh; gctx.drawImage(snap, 0, 0); // 선과 같은 장면으로 측정
   const D = gctx.getImageData(0, 0, vw, vh).data;
   const getL = (x,y) => { x |= 0; y |= 0; if (x<0||y<0||x>=vw||y>=vh) return 255; const k=(y*vw+x)*4; return .299*D[k]+.587*D[k+1]+.114*D[k+2]; };
-  const r = analyzeBrows(getL, i => out[i], BROW_R, BROW_L), t = balanceText(r);
-  bal = {r, ...t, until: performance.now() + 5000};
-  flash(t.text, 5000); speak(t.text);
+  const Q = i => lastP ? lastP[i] : out[i];                    // 같은 장면의 실제 점 위치로 측정
+  const res = kinds.map(k => { const r = k === "brow" ? analyzeBrows(getL, Q, BROW_R, BROW_L) : analyzeLiner(getL, Q); return {r, ...(k === "brow" ? balanceText(r) : linerText(r))}; });
+  if (auto && res.every(x => !x.r.ok)) return true;          // 자동 확인에서 잘 안 보이면 조용히 넘어감 (잔소리 방지)
+  const text = res.map(x => x.text).join(" / ");
+  bal = {list: res, until: performance.now() + 5000};
+  flash((auto ? "균형 확인: " : "") + text, 5000); speak(text);
+  return true;
+}
+// 자동 균형 확인: 눈썹·아이라인 단계에서 손을 얼굴에서 뗀 뒤 0.8초 지나면 한 번 (정면일 때)
+let autoArm = false, awayT = 0;
+function autoBalance(now){
+  if (handNear){ autoArm = true; awayT = now; return; }
+  if (!autoArm || !look || lookK < 0 || now - awayT < 800) return;
+  if (checkBalance(true)) autoArm = false;                    // 정면이 아니면 정면 볼 때까지 기다렸다가 실행
 }
 function drawBal(now){
-  if (!bal || now > bal.until || !bal.r.ok) return;
+  if (!bal || now > bal.until) return;
+  for (const it of bal.list) if (it.r.ok) drawBalOne(it);
+}
+function drawBalOne(bal){
   const a = toScr(bal.r.R.tip), b = toScr(bal.r.L.tip);
   ctx.save(); ctx.setLineDash([6,6]); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); ctx.setLineDash([]);
@@ -856,7 +913,7 @@ $("#zoom").addEventListener("click", e => {
   const tr = video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
   if (tr && tr.applyConstraints) tr.applyConstraints(zoomOn ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}}).catch(() => {});
 });
-$("#check").addEventListener("click", checkBalance);
+$("#check").addEventListener("click", () => checkBalance(false));
 $("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; zoomPan = [0,0]; zoomLock = null; $("#zfix").classList.remove("on"); $("#zfix").textContent = "위치 고정"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
 // 확대 조절: 끌기 = 위치 이동, 두 손가락 벌리기/마우스 휠/＋－ = 크기, 위치 고정 = 얼굴 따라가기 멈춤
 const zoomBy = f => { zoomMul = Math.min(2.5, Math.max(.5, zoomMul*f)); };
