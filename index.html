@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v1.9</title>
+<title>Mirror on the Phone · 시제품 v2.0</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -320,7 +320,8 @@ function setCrop(){
   if (zoomOn && region.length){
     let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
     for (const p of region){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
-    let w = Math.max(x1-x0, (y1-y0)*ca)*2.4 / zoomMul; w = Math.min(Math.max(w, vw*.10), vw);
+    let w = Math.min(Math.max(Math.max(x1-x0, (y1-y0)*ca)*3.6, vw*.34), vw); // 기본은 약 3배 확대
+    w = Math.min(Math.max(w / zoomMul, vw*.15), vw);                              // ＋로 더 키워도 최대 약 6.5배 (그 이상은 화질이 깨짐)
     let h = w/ca; if (h > vh){ h = vh; w = h*ca; }
     let cx=(x0+x1)/2, cy=(y0+y1)/2;
     if (zoomLock){ cx = zoomLock[0]; cy = zoomLock[1]; }   // 고정: 얼굴이 움직여도 화면이 따라가지 않음
@@ -329,7 +330,12 @@ function setCrop(){
   } else {
     t = vw/vh > ca ? [(vw-vh*ca)/2, 0, vh*ca, vh] : [0, (vh-vw/ca)/2, vw, vw/ca];
   }
-  crop = crop ? crop.map((v,k) => v + (t[k]-v)*.25) : t;
+  // 확대 화면 따라가기: 조금 어긋나면 천천히(흔들림 방지), 많이 어긋나면 빠르게
+  if (crop){
+    const off = Math.hypot((t[0]+t[2]/2)-(crop[0]+crop[2]/2), (t[1]+t[3]/2)-(crop[1]+crop[3]/2)) / crop[2];
+    const a = off < .03 ? .08 : off < .12 ? .35 : .7;
+    crop = crop.map((v,k) => v + (t[k]-v)*a);
+  } else crop = t;
 }
 const toScr = p => [view.width - (p[0]-crop[0])/crop[2]*view.width, (p[1]-crop[1])/crop[3]*view.height];
 function zoomRegion(){
@@ -519,7 +525,7 @@ function render(now){
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
-    hud.innerHTML = `<b>${fps}</b> fps · 추적: <b>${mode}</b><br>손 감지: ${handBoxes.length}개 · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b>`;
+    hud.innerHTML = `<b>${fps}</b> fps · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${handBoxes.length}개 · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b>`;
   }
   requestAnimationFrame(render);
 }
@@ -706,7 +712,7 @@ $("#zoom").addEventListener("click", e => {
 $("#check").addEventListener("click", checkBalance);
 $("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; zoomPan = [0,0]; zoomLock = null; $("#zfix").classList.remove("on"); $("#zfix").textContent = "위치 고정"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
 // 확대 조절: 끌기 = 위치 이동, 두 손가락 벌리기/마우스 휠/＋－ = 크기, 위치 고정 = 얼굴 따라가기 멈춤
-const zoomBy = f => { zoomMul = Math.min(4, Math.max(.6, zoomMul*f)); };
+const zoomBy = f => { zoomMul = Math.min(2.5, Math.max(.5, zoomMul*f)); };
 $("#zin").addEventListener("click", () => zoomBy(1.25));
 $("#zout").addEventListener("click", () => zoomBy(1/1.25));
 $("#zfix").addEventListener("click", e => {
