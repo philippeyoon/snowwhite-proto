@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.5</title>
+<title>Mirror on the Phone · 시제품 v4.6</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -583,9 +583,9 @@ function drawGuides(){
 function drawTilt(S, unit){
   const careful = (look && lookK >= 0 && ["brow","liner"].includes(LOOKS[look].steps[lookK].part)) || (!look && (step === "brow" || step === "eye"));
   if (!careful || !proOn) return;
-  let a = S(33), b = S(263); if (a[0] > b[0]) [a, b] = [b, a];          // 화면 왼쪽 → 오른쪽
+  let [a, b] = rigidPts(RG.tilt, "tilt", [out[33], out[263]]).map(toScr); if (a[0] > b[0]) [a, b] = [b, a];   // 화면 왼쪽 → 오른쪽
   const ang = Math.atan2(b[1]-a[1], b[0]-a[0]) * 180/Math.PI;           // +면 화면 오른쪽이 아래
-  const F = faceFrame(S), c = F.w([0, -.55]), len = unit*.75, r = ang*Math.PI/180, dx = Math.cos(r)*len, dy = Math.sin(r)*len;
+  const F = faceFrame(i => i === 33 ? a : b), c = F.w([0, -.55]), len = unit*.75, r = ang*Math.PI/180, dx = Math.cos(r)*len, dy = Math.sin(r)*len;
   ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
   ctx.beginPath(); ctx.moveTo(c[0]-dx, c[1]-dy); ctx.lineTo(c[0]+dx, c[1]+dy); ctx.stroke();
   ctx.fillStyle = GOLD; ctx.font = `${Math.max(12, unit*.06)|0}px sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
@@ -606,6 +606,33 @@ function symTarget(o, Q){
   const F = faceFrame(Q), q0 = F.loc(T[0]), q1 = F.loc(T[1]);
   return {X:(Math.abs(q0[0])+Math.abs(q1[0]))/2, Y:(q0[1]+q1[1])/2, sR: Math.sign(F.loc(Q(33))[0]), F};
 }
+// ---- 손을 대도 정밀 표시가 얼굴에 붙어 있게 ----
+// 손이 얼굴 가까이 오면 손 근처 점(눈썹·눈꼬리 등)이 찌그러짐. 그래서 손이 없을 때의 위치(몇 프레임 전)를 기억해 두고,
+// 손이 있는 동안은 손에서 먼 기준점(이마·코·턱·볼 등)으로 잰 '얼굴 전체 움직임(회전·크기·이동)'만큼만 옮겨서 그림
+const VID = i => out[i];
+function makeRigid(){ return {hist:[], snap:null}; }
+function rigidPts(Rg, key, live){                                   // live: 영상 좌표 점 배열 (손 없을 때 새로 계산한 값)
+  if (!HS.near && live){
+    const stab = {}; for (const i of STABLE) stab[i] = lastP[i];
+    Rg.hist.push({key, stab, pts: live}); if (Rg.hist.length > 5) Rg.hist.shift(); Rg.snap = Rg.hist[0];
+    return live;
+  }
+  if (!Rg.snap || Rg.snap.key !== key) return live;
+  // 손 상자 안의 점은 빼고 맞춘 뒤, 맞춤에서 많이 벗어난 점(손 때문에 찌그러진 점)을 두 번 걸러내고 다시 맞춤
+  let idx = STABLE.filter(i => !inBoxesWide(lastP[i]));              // 손 주변을 넓게 빼고, 남는 점이 너무 적으면 손 상자만 뺌
+  if (idx.length < 5) idx = STABLE.filter(i => !inBoxes(lastP[i]));
+  if (idx.length < 4) return Rg.snap.pts;
+  const fit = ids => fitSim(ids.map(i => Rg.snap.stab[i]), ids.map(i => lastP[i]));
+  let T = fit(idx);
+  for (let it = 0; it < 2; it++){
+    const r = idx.map(i => { const q = T(Rg.snap.stab[i]); return Math.hypot(q[0]-lastP[i][0], q[1]-lastP[i][1]); });
+    const med = r.slice().sort((x,y) => x-y)[r.length>>1], keep = idx.filter((_,k) => r[k] <= Math.max(2*med, 2));
+    if (keep.length < 4 || keep.length === idx.length) break;
+    idx = keep; T = fit(idx);
+  }
+  return Rg.snap.pts.map(T);
+}
+const RG = {ref: makeRigid(), brow: makeRigid(), lip: makeRigid(), mirror: makeRigid(), tilt: makeRigid()};
 // ---- 흰 기준선: 양쪽 꼬리 끝점(길이)과 그 둘을 이은 수평선(높이). 얼굴 축 기준으로 좌우 대칭이 되게 맞춤 ----
 function refTargets(o, S, unit){
   if (o.part === "brow") return [[70,46],[300,276]].map(([a,b]) => [(S(a)[0]+S(b)[0])/2, (S(a)[1]+S(b)[1])/2]);
@@ -616,7 +643,7 @@ function refTargets(o, S, unit){
   });
   return null;
 }
-let refCache = null, refHist = [], marks = [];
+let marks = [];
 // 정밀 도구(흰 기준선·3점·각도선·거울 점선·꼬리 표시): 눈썹·아이라인 단계에서만 나오고, 버튼으로 끌 수 있음 (기기에 기억)
 let proOn = true; try { proOn = localStorage.getItem("mop_pro") !== "0"; } catch(_){}
 // 꼬리 끝 바로 옆에 짧은 표시 (+2mm, 9mm 넘침, ↑2mm, ✓) — 다음에 손을 댈 때까지 남김
@@ -642,14 +669,13 @@ function drawRefLines(S, unit){
   else if (step === "lip") o = {part:"lip"};
   if (!o) return;
   if (o.part === "lip"){ drawLipMap(S, unit); return; }
-  // 얼굴 축(두 눈 바깥 꼬리를 이은 방향)으로 좌표를 바꿔 양쪽을 평균 → 완전 대칭인 목표점
-  // 손이 얼굴 가까이 있거나 눈을 감으면 점들이 흔들리므로, 직전에 잡은 목표(얼굴 축 좌표)를 그대로 씀
-  let ST = symTarget(o, S); if (!ST) return;
+  // 얼굴 축(두 눈 바깥 꼬리를 이은 방향)으로 좌표를 바꿔 양쪽을 평균 → 완전 대칭인 목표점 (영상 좌표로 계산 후 화면으로)
   const key = o.part + ":" + (look ? look + lookK : step);
-  // 기억해 두는 값은 몇 프레임 전 것: 손이 들어온 첫 순간(손 인식 전)에 찌그러진 값이 기억되지 않게
-  if (HS.near || blink > .3){ if (refCache && refCache.key === key){ ST.X = refCache.X; ST.Y = refCache.Y; } }
-  else { refHist.push({key, X: ST.X, Y: ST.Y}); if (refHist.length > 5) refHist.shift(); refCache = refHist[0]; }
-  const F = ST.F, n = F.n, tgt = [-1, 1].map(sg => F.w([sg*ST.X, ST.Y]));
+  const ST = symTarget(o, VID); if (!ST) return;
+  const live = blink > .3 ? null : [-1, 1].map(sg => ST.F.w([sg*ST.X, ST.Y]));   // 눈 감은 동안은 새로 계산하지 않음
+  const tv = rigidPts(RG.ref, key, live); if (!tv) return;
+  const tgt = tv.map(toScr), L0 = Math.hypot(tgt[1][0]-tgt[0][0], tgt[1][1]-tgt[0][1]) || 1;
+  const n = [-(tgt[1][1]-tgt[0][1])/L0, (tgt[1][0]-tgt[0][0])/L0];   // 수평선에 수직 (눈금 방향)
   const tick = unit*.07;
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.5; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
   ctx.beginPath(); ctx.moveTo(tgt[0][0], tgt[0][1]); ctx.lineTo(tgt[1][0], tgt[1][1]); ctx.stroke();   // 수평(높이) 기준
@@ -692,7 +718,7 @@ function fromAnchor(C, A){
 }
 function drawBrowMap(S, unit){
   if (!out[129] || !out[468]) return;
-  const F = faceFrame(S);
+  S = VID; const F = faceFrame(S);
   // 정면을 보고 손이 없고 눈을 뜬 때만 3점 위치를 (다시) 계산해 눈썹 기준으로 기억 (몇 프레임 늦게 반영 → 손 들어오는 순간의 찌그러짐 제외)
   const steady = !HS.near && blink < .3 && Math.abs(lastSt.yaw) < .06;
   if (steady){
@@ -722,14 +748,20 @@ function drawBrowMap(S, unit){
       else browAnchor[sd].forEach((a,k) => { a.s += (old[sd][k].s - a.s)*.1; a.off += (old[sd][k].off - a.off)*.1; });
     }
   }
-  // 그리기: 지금 눈썹 위의 3점 + 콧볼에서 그 점을 향하는 축
-  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
+  // 그리기: 지금 눈썹 위의 3점 + 콧볼에서 그 점을 향하는 축 (영상 좌표로 계산 → 손이 있으면 얼굴 전체 움직임으로만 옮김 → 화면)
+  if (!browAnchor.R || !browAnchor.L) return;
+  let live = [];
   for (const sd of ["R","L"]){
-    const A = browAnchor[sd]; if (!A) continue;
-    const C = browCenter(S, sd), eye = S(sd === "R" ? 33 : 263);
-    const ala = [129,358].map(S).reduce((a,q) => Math.hypot(q[0]-eye[0], q[1]-eye[1]) < Math.hypot(a[0]-eye[0], a[1]-eye[1]) ? q : a);
-    for (const a of A){
-      const dot = fromAnchor(C, a), v = [dot[0]-ala[0], dot[1]-ala[1]], L = Math.hypot(v[0], v[1]) || 1;
+    const C = browCenter(VID, sd), eye = out[sd === "R" ? 33 : 263];
+    const ala = [129,358].map(VID).reduce((a,q) => Math.hypot(q[0]-eye[0], q[1]-eye[1]) < Math.hypot(a[0]-eye[0], a[1]-eye[1]) ? q : a);
+    live.push(ala, ...browAnchor[sd].map(a => fromAnchor(C, a)));
+  }
+  const pv = rigidPts(RG.brow, "brow", live).map(toScr);
+  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
+  for (const base of [0, 4]){
+    const ala = pv[base];
+    for (const dot of pv.slice(base+1, base+4)){
+      const v = [dot[0]-ala[0], dot[1]-ala[1]], L = Math.hypot(v[0], v[1]) || 1;
       const p0 = [ala[0]+v[0]*.55, ala[1]+v[1]*.55], p1 = [dot[0]+v[0]/L*unit*.06, dot[1]+v[1]/L*unit*.06];
       ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
       ctx.beginPath(); ctx.arc(dot[0], dot[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill();
@@ -738,33 +770,30 @@ function drawBrowMap(S, unit){
   ctx.restore();
 }
 // ---- 입술 6점 축: 양쪽 입꼬리 · 윗입술 산 2개 · 산 사이 골 · 아랫입술 가운데 (얼굴 가운데선 기준 좌우 대칭) ----
-let lipHist = [], lipCache = null;
 function drawLipMap(S, unit){
-  const F = faceFrame(S), L = i => F.loc(S(i));
-  if (!HS.near){
-    const mid = (L(2)[0] + L(152)[0]) / 2;                            // 얼굴 가운데선 (코 밑 ~ 턱 끝)
-    const cR = L(61), cL = L(291), pR = L(37), pL = L(267);
-    const sym = (a, b) => ({X: (Math.abs(a[0]-mid) + Math.abs(b[0]-mid))/2, Y: (a[1]+b[1])/2});
-    lipHist.push({mid, c: sym(cR, cL), p: sym(pR, pL), top: L(0)[1], bot: L(17)[1], nose: L(2)[1]});
-    if (lipHist.length > 5) lipHist.shift(); lipCache = lipHist[0];
-  }
-  const M = lipCache; if (!M) return;
-  const sR = Math.sign(L(61)[0] - M.mid) || -1;                     // 사람 오른쪽(61번)이 가운데선의 어느 쪽인지
-  const W = (x, y) => F.w([M.mid + x, y]);
+  const F = faceFrame(VID), L = i => F.loc(out[i]);
+  const mid = (L(2)[0] + L(152)[0]) / 2;                              // 얼굴 가운데선 (코 밑 ~ 턱 끝)
+  const sym = (a, b) => ({X: (Math.abs(a[0]-mid) + Math.abs(b[0]-mid))/2, Y: (a[1]+b[1])/2});
+  const c = sym(L(61), L(291)), pk = sym(L(37), L(267)), top = L(0)[1], bot = L(17)[1], nose = L(2)[1];
+  const sR = Math.sign(L(61)[0] - mid) || -1;                         // 사람 오른쪽(61번)이 가운데선의 어느 쪽인지
+  const W = (x, y) => F.w([mid + x, y]);
+  // 선 끝점 6개 + 점 6개 (영상 좌표)
+  const live = [W(0, nose+.03), W(0, bot+.08), W(-c.X-.05, c.Y), W(c.X+.05, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y),
+                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, top), W(0, bot)];
+  const P2 = rigidPts(RG.lip, "lip", live).map(toScr);
   const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
-  const dot = p => { ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill(); };
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
-  seg(W(0, M.nose + .03), W(0, M.bot + .08));                                       // 세로 가운데선 (좌우 대칭 기준)
-  seg(W(-M.c.X - .05, M.c.Y), W(M.c.X + .05, M.c.Y));                                // 입꼬리 수평선
-  ctx.setLineDash([]); seg(W(-M.p.X, M.p.Y), W(M.p.X, M.p.Y));                       // 양쪽 산 높이선
-  for (const p of [W(sR*M.c.X, M.c.Y), W(-sR*M.c.X, M.c.Y), W(sR*M.p.X, M.p.Y), W(-sR*M.p.X, M.p.Y), W(0, M.top), W(0, M.bot)]) dot(p);
+  seg(P2[0], P2[1]);                                                  // 세로 가운데선 (좌우 대칭 기준)
+  seg(P2[2], P2[3]);                                                  // 입꼬리 수평선
+  ctx.setLineDash([]); seg(P2[4], P2[5]);                             // 양쪽 산 높이선
+  for (const p of P2.slice(6)){ ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill(); }
   ctx.restore();
 }
 // ---- 거울 복사: 방금 그린 쪽의 실제 선을 좌우로 뒤집어 반대쪽에 흰 점선으로 ----
 let mirrorG = null;
 function drawMirror(S, part){
   if (!mirrorG || mirrorG.kind !== part) return;
-  const F = faceFrame(S), pts = mirrorG.loc.map(q => F.w(q));
+  const F = faceFrame(VID), pts = rigidPts(RG.mirror, "m:" + part + mirrorG.loc.length, mirrorG.loc.map(q => F.w(q))).map(toScr);
   if (pts.length < 2) return;
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 2; ctx.setLineDash([2,5]); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
   ctx.beginPath(); pts.forEach((p,k) => k ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1])); ctx.stroke();
