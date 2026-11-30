@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.0</title>
+<title>Mirror on the Phone · 시제품 v2.1</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -173,9 +173,9 @@ let handHold = 0, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
 
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
-  const fr = face.detectForVideo(video, now);
+  const fr = face.detectForVideo(small, now);   // 인식은 작은 화면(640px)으로 → 빠름
   if (frame % 2 === 0){
-    const hr = hands.detectForVideo(video, now);
+    const hr = hands.detectForVideo(small, now);
     handBoxes = (hr.landmarks||[]).map(L => {
       let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
       for (const p of L){ const x=p.x*vw, y=p.y*vh; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
@@ -257,19 +257,21 @@ function process(now){
     // 차이가 작으면(떨림) 천천히, 크면(실제 움직임·고개 돌림) 바로 따라감
     const m = o ? (Tm ? Tm(o) : o) : null;
     let al = 1;
-    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(handOn ? .6 : 1, Math.max(.12, r*r)); }
+    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(handOn ? .7 : 1, Math.max(.35, r*r)); }
     nxt[i] = m ? [m[0]+(p[0]-m[0])*al, m[1]+(p[1]-m[1])*al] : p;
   }
   // 기준점 따라가기: 한번 잡은 눈·입술 윤곽 모양을 기준점에 붙여 빠르게 이동
   //  · 눈: 눈 안쪽 끝(윗·아래 꺼풀이 만나는 점) 기준, 두 눈 안쪽 끝을 이은 선으로 기울기·크기
   //  · 입술: 양쪽 입꼬리(윗·아랫입술이 만나는 점) 기준
+  //  · 눈썹: 눈썹 앞머리(안쪽 끝) 기준, 두 앞머리를 이은 선으로 기울기·크기
   //  · 모양 자체는 손이 근처에 없고 눈을 뜨고 있을 때만 천천히 갱신 (손이 와도 모양이 찌그러지지 않음)
   const frameOf = (a, b) => { const ang = Math.atan2(b[1]-a[1], b[0]-a[0]), d = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return {c:Math.cos(ang), s:Math.sin(ang), d}; };
   const toLocal = (p, o, F) => { const x=(p[0]-o[0])/F.d, y=(p[1]-o[1])/F.d; return [x*F.c + y*F.s, -x*F.s + y*F.c]; };
   const toWorld = (v, o, F) => [o[0] + (v[0]*F.c - v[1]*F.s)*F.d, o[1] + (v[0]*F.s + v[1]*F.c)*F.d];
-  const inner = frameOf(nxt[133], nxt[362]), mouth = frameOf(nxt[61], nxt[291]);
+  const inner = frameOf(nxt[133], nxt[362]), mouth = frameOf(nxt[61], nxt[291]), browIn = frameOf(nxt[107], nxt[336]);
   const mouthO = [(nxt[61][0]+nxt[291][0])/2, (nxt[61][1]+nxt[291][1])/2];
-  for (const G of [{ids:LID_R, o:nxt[133], F:inner, eye:true}, {ids:LID_L, o:nxt[362], F:inner, eye:true}, {ids:LIPS, o:mouthO, F:mouth, eye:false}]){
+  for (const G of [{ids:LID_R, o:nxt[133], F:inner, eye:true}, {ids:LID_L, o:nxt[362], F:inner, eye:true}, {ids:LIPS, o:mouthO, F:mouth, eye:false},
+                   {ids:[...BROW_R,...BROW_R_LO], o:nxt[107], F:browIn, eye:false}, {ids:[...BROW_L,...BROW_L_LO], o:nxt[336], F:browIn, eye:false}]){ // 눈썹: 앞머리 기준
     const near = handOn && G.ids.some(i => inBoxesWide(P[i]));
     const canLearn = !near && !(G.eye && blink > .3);
     for (const i of G.ids){
@@ -505,10 +507,19 @@ function showLook(){
   speak(`${lookK+1}단계, ${s.title}. ${s.say} ${s.tip||""}`);
 }
 
+const snap = document.createElement("canvas"), sctx = snap.getContext("2d");
+const small = document.createElement("canvas"), smctx = small.getContext("2d");
 function render(now){
   if (video.readyState >= 2){
     // 해상도가 바뀌면(확대 시 고화질 전환) 이전 좌표를 버리고 새로 잡음
     if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; prevStab = null; outHist = []; shapeTpl = {}; }
+    // 이번 장면을 한 장 떠 두고(snap), 인식도 화면 그리기도 이 한 장으로 → 선과 얼굴이 같은 순간이라 어긋나지 않음
+    const vw0 = video.videoWidth, vh0 = video.videoHeight;
+    if (snap.width !== vw0 || snap.height !== vh0){ snap.width = vw0; snap.height = vh0; }
+    sctx.drawImage(video, 0, 0);
+    const sw = Math.min(640, vw0), sh = Math.round(sw*vh0/vw0);
+    if (small.width !== sw || small.height !== sh){ small.width = sw; small.height = sh; }
+    smctx.drawImage(snap, 0, 0, sw, sh);
     try { process(now); } catch(e){ mode = "오류: " + e.message; }
     frame++;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
@@ -516,7 +527,8 @@ function render(now){
     if (view.width !== W || view.height !== H){ view.width = W; view.height = H; crop = null; }
     setCrop();
     ctx.save(); ctx.translate(view.width,0); ctx.scale(-1,1);
-    ctx.drawImage(video, crop[0], crop[1], crop[2], crop[3], 0, 0, view.width, view.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(snap, crop[0], crop[1], crop[2], crop[3], 0, 0, view.width, view.height);
     ctx.restore();
     const fresh = now - lastSeen < 2000;
     ctx.globalAlpha = fresh ? 1 : 0;
@@ -599,7 +611,7 @@ function checkBalance(){
   if (!out[33] || performance.now() - lastSeen > 1000){ flash("얼굴이 보이지 않습니다"); return; }
   if (Math.abs(lastSt.yaw) > .06){ flash("정면을 보고 다시 눌러 주세요"); speak("정면을 보고 다시 눌러 주세요"); return; }
   const vw = video.videoWidth, vh = video.videoHeight;
-  grab.width = vw; grab.height = vh; gctx.drawImage(video, 0, 0);
+  grab.width = vw; grab.height = vh; gctx.drawImage(snap, 0, 0); // 선과 같은 장면으로 측정
   const D = gctx.getImageData(0, 0, vw, vh).data;
   const getL = (x,y) => { x |= 0; y |= 0; if (x<0||y<0||x>=vw||y>=vh) return 255; const k=(y*vw+x)*4; return .299*D[k]+.587*D[k+1]+.114*D[k+2]; };
   const r = analyzeBrows(getL, i => out[i], BROW_R, BROW_L), t = balanceText(r);
@@ -624,7 +636,7 @@ function drawMini(){
   const vw=video.videoWidth, vh=video.videoHeight;
   mini.width = 240; mini.height = 320;
   const s = Math.max(mini.width/vw, mini.height/vh), w = vw*s, h = vh*s, ox = (mini.width-w)/2, oy = (mini.height-h)/2;
-  mctx.save(); mctx.translate(mini.width,0); mctx.scale(-1,1); mctx.drawImage(video, ox, oy, w, h); mctx.restore();
+  mctx.save(); mctx.translate(mini.width,0); mctx.scale(-1,1); mctx.drawImage(snap, ox, oy, w, h); mctx.restore();
   mctx.strokeStyle = GOLD; mctx.lineWidth = 2;
   mctx.strokeRect(mini.width-(ox+(crop[0]+crop[2])*s), oy+crop[1]*s, crop[2]*s, crop[3]*s);
 }
