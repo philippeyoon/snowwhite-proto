@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.6</title>
+<title>Mirror on the Phone · 시제품 v4.7</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -769,24 +769,29 @@ function drawBrowMap(S, unit){
   }
   ctx.restore();
 }
-// ---- 입술 6점 축: 양쪽 입꼬리 · 윗입술 산 2개 · 산 사이 골 · 아랫입술 가운데 (얼굴 가운데선 기준 좌우 대칭) ----
+// ---- 입술 8점 축: 윗입술 5점(양쪽 입꼬리 · 산 2개 · 산 사이 골) + 아랫입술 3점(가운데 · 양쪽 볼록한 곳). 얼굴 가운데선 기준 좌우 대칭 ----
 function drawLipMap(S, unit){
   const F = faceFrame(VID), L = i => F.loc(out[i]);
   const mid = (L(2)[0] + L(152)[0]) / 2;                              // 얼굴 가운데선 (코 밑 ~ 턱 끝)
   const sym = (a, b) => ({X: (Math.abs(a[0]-mid) + Math.abs(b[0]-mid))/2, Y: (a[1]+b[1])/2});
-  const c = sym(L(61), L(291)), pk = sym(L(37), L(267)), top = L(0)[1], bot = L(17)[1], nose = L(2)[1];
+  // 아랫입술 양쪽 점: 아랫입술 테두리 점 중에서 윗입술 산과 가로 위치가 가장 가까운 점 (산 바로 아래 볼록한 곳)
+  const lowSide = (cands, peak) => cands.map(L).reduce((a,q) => Math.abs(q[0]-peak[0]) < Math.abs(a[0]-peak[0]) ? q : a);
+  const c = sym(L(61), L(291)), pk = sym(L(37), L(267)), lo = sym(lowSide([146,91,181,84], L(37)), lowSide([375,321,405,314], L(267)));
+  const top = L(0)[1], bot = L(17)[1], nose = L(2)[1];
   const sR = Math.sign(L(61)[0] - mid) || -1;                         // 사람 오른쪽(61번)이 가운데선의 어느 쪽인지
   const W = (x, y) => F.w([mid + x, y]);
   // 선 끝점 6개 + 점 6개 (영상 좌표)
-  const live = [W(0, nose+.03), W(0, bot+.08), W(-c.X-.05, c.Y), W(c.X+.05, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y),
-                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, top), W(0, bot)];
+  const live = [W(0, nose+.03), W(0, bot+.08), W(-c.X-.05, c.Y), W(c.X+.05, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
+                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, top),     // 윗입술 5점
+                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, bot)];                                      // 아랫입술 3점
   const P2 = rigidPts(RG.lip, "lip", live).map(toScr);
   const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
   seg(P2[0], P2[1]);                                                  // 세로 가운데선 (좌우 대칭 기준)
   seg(P2[2], P2[3]);                                                  // 입꼬리 수평선
   ctx.setLineDash([]); seg(P2[4], P2[5]);                             // 양쪽 산 높이선
-  for (const p of P2.slice(6)){ ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill(); }
+  seg(P2[6], P2[7]);                                                  // 아랫입술 볼록한 곳 높이선
+  for (const p of P2.slice(8)){ ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(2.5, unit*.012), 0, Math.PI*2); ctx.fill(); }
   ctx.restore();
 }
 // ---- 거울 복사: 방금 그린 쪽의 실제 선을 좌우로 뒤집어 반대쪽에 흰 점선으로 ----
