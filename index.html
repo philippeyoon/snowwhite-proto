@@ -79,6 +79,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button id="check">균형 확인</button>
   <button id="voice" aria-pressed="false">음성 끔</button>
   <button data-step="all" class="on">전체</button>
+  <button data-step="brow">눈썹</button>
   <button data-step="eye">눈</button>
   <button data-step="lip">입술</button>
   <button data-step="cheek">볼</button>
@@ -168,7 +169,7 @@ function toCanon(P){
 const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
 // 맞춤 기준점은 손 근처도 피함 (손이 가리면 근처 점까지 같이 찌그러지기 때문)
 const inBoxesWide = p => handBoxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
-let handHold = 0, prevStab = null, wasHand = false, outHist = [];
+let handHold = 0, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
 
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
@@ -259,6 +260,25 @@ function process(now){
     if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(handOn ? .6 : 1, Math.max(.12, r*r)); }
     nxt[i] = m ? [m[0]+(p[0]-m[0])*al, m[1]+(p[1]-m[1])*al] : p;
   }
+  // 기준점 따라가기: 한번 잡은 눈·입술 윤곽 모양을 기준점에 붙여 빠르게 이동
+  //  · 눈: 눈 안쪽 끝(윗·아래 꺼풀이 만나는 점) 기준, 두 눈 안쪽 끝을 이은 선으로 기울기·크기
+  //  · 입술: 양쪽 입꼬리(윗·아랫입술이 만나는 점) 기준
+  //  · 모양 자체는 손이 근처에 없고 눈을 뜨고 있을 때만 천천히 갱신 (손이 와도 모양이 찌그러지지 않음)
+  const frameOf = (a, b) => { const ang = Math.atan2(b[1]-a[1], b[0]-a[0]), d = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return {c:Math.cos(ang), s:Math.sin(ang), d}; };
+  const toLocal = (p, o, F) => { const x=(p[0]-o[0])/F.d, y=(p[1]-o[1])/F.d; return [x*F.c + y*F.s, -x*F.s + y*F.c]; };
+  const toWorld = (v, o, F) => [o[0] + (v[0]*F.c - v[1]*F.s)*F.d, o[1] + (v[0]*F.s + v[1]*F.c)*F.d];
+  const inner = frameOf(nxt[133], nxt[362]), mouth = frameOf(nxt[61], nxt[291]);
+  const mouthO = [(nxt[61][0]+nxt[291][0])/2, (nxt[61][1]+nxt[291][1])/2];
+  for (const G of [{ids:LID_R, o:nxt[133], F:inner, eye:true}, {ids:LID_L, o:nxt[362], F:inner, eye:true}, {ids:LIPS, o:mouthO, F:mouth, eye:false}]){
+    const near = handOn && G.ids.some(i => inBoxesWide(P[i]));
+    const canLearn = !near && !(G.eye && blink > .3);
+    for (const i of G.ids){
+      const cur = toLocal(nxt[i], G.o, G.F);
+      if (!shapeTpl[i]) shapeTpl[i] = cur;
+      else if (canLearn) shapeTpl[i] = [shapeTpl[i][0] + (cur[0]-shapeTpl[i][0])*.15, shapeTpl[i][1] + (cur[1]-shapeTpl[i][1])*.15];
+      nxt[i] = toWorld(shapeTpl[i], G.o, G.F);
+    }
+  }
   out = nxt;
   if (!handOn){ outHist.push(out); if (outHist.length > 3) outHist.shift(); }
   mode = anchored ? "가림 보정 (저장된 얼굴 지도 사용)" : "실시간 추적";
@@ -316,6 +336,7 @@ function zoomRegion(){
   const g = i => out[i]; if (!out[33]) return [];
   const rightOnScreen = zoomSide === "R"; // 거울 화면: 화면 오른쪽 = 사람 기준 오른쪽 (v1.6에서 바로잡음)
   if (step === "lip") return LIPS.map(g);
+  if (step === "brow") return (rightOnScreen ? BROW_R_OL : BROW_L_OL).map(g);
   if (step === "cheek" || step === "contour") return (rightOnScreen ? [234,205,61,33] : [454,425,291,263]).map(g);
   return (rightOnScreen ? [...LID_R,...BROW_R] : [...LID_L,...BROW_L]).map(g);
 }
@@ -333,7 +354,7 @@ const LOOKS = {
     name: "Office Natural", free: true, desc: "매일 출근용, 5단계 · 무료",
     prep: ["아이브로우 펜슬(갈색)", "피치 톤 섀도", "아이라이너(갈색)", "핑크 블러셔와 브러시", "립 틴트"],
     steps: [
-      {part:"brow",   zoom:"eye",   title:"자연스러운 눈썹", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요.",            tip:"왼쪽 조금, 오른쪽 조금 번갈아 그리면 짝짝이가 되지 않아요.", color:"rgba(120,90,65,.25)", w:.06},
+      {part:"brow",   zoom:"brow",   title:"자연스러운 눈썹", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요.",            tip:"왼쪽 조금, 오른쪽 조금 번갈아 그리면 짝짝이가 되지 않아요.", color:"rgba(120,90,65,.25)", w:.06},
       {part:"shadow", zoom:"eye",   title:"피치 섀도",       say:"점선 안쪽에 피치 톤을 손가락으로 얇게 펴 주세요.",        tip:"한 번에 진하게 말고 얇게 한 겹. 더 바르기는 쉽고 지우기는 어려워요.", color:"rgba(235,170,140,.25)", h:.30},
       {part:"liner",  zoom:"eye",   title:"속눈썹 라인",     say:"속눈썹 사이만 메우고, 꼬리는 빼지 않습니다.",             tip:"금색 선 위에 점을 세 개 찍고, 점끼리 이어 주세요.", color:"rgba(70,50,40,.60)", w:.010, wing:.08, lift:.15},
       {part:"blush",  zoom:"cheek", title:"핑크 블러셔",     say:"타원 안에서만 가볍게 두드려 주세요.",                     tip:"브러시를 손등에 한 번 털고 시작하면 뭉치지 않아요.", color:"rgba(240,150,160,.25)", size:.8},
@@ -344,7 +365,7 @@ const LOOKS = {
     name: "Interview Clean", desc: "면접·중요한 자리, 6단계",
     prep: ["아이브로우 펜슬", "베이지 섀도", "블랙 또는 브라운 아이라이너", "쉐딩 파우더와 브러시", "코랄 블러셔", "MLBB 립스틱"],
     steps: [
-      {part:"brow",    zoom:"eye",     title:"눈썹 빈 곳 채우기", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요. 앞머리는 연하게.", tip:"양쪽을 번갈아 조금씩. 한쪽을 다 끝내고 넘어가지 마세요.", color:"rgba(110,80,55,.35)", w:.07},
+      {part:"brow",    zoom:"brow",     title:"눈썹 빈 곳 채우기", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요. 앞머리는 연하게.", tip:"양쪽을 번갈아 조금씩. 한쪽을 다 끝내고 넘어가지 마세요.", color:"rgba(110,80,55,.35)", w:.07},
       {part:"shadow",  zoom:"eye",     title:"베이지 섀도",       say:"쌍꺼풀 라인까지만 베이지 톤을 넓게 펴 주세요.",            tip:"얇게 한 겹 바르고, 모자라면 한 번 더.", color:"rgba(200,165,130,.30)", h:.35},
       {part:"liner",   zoom:"eye",     title:"얇은 아이라인",     say:"속눈썹 사이를 메우듯 얇게, 꼬리는 살짝만 빼 주세요.",       tip:"선 위에 점 세 개를 먼저 찍고 이어 주세요. 꼬리는 마지막에.", color:"rgba(40,30,25,.75)", w:.012, wing:.15, lift:.25},
       {part:"contour", zoom:"contour", title:"가벼운 쉐딩",       say:"광대 아래 짧은 선만 따라 아주 연하게 쓸어 주세요.",          tip:"바깥에서 안쪽으로 쓸어야 경계가 퍼지지 않아요.", color:"rgba(120,90,60,.30)", len:.35},
@@ -356,7 +377,7 @@ const LOOKS = {
     name: "Party Sultry", desc: "저녁·파티, 7단계",
     prep: ["아이브로우 펜슬", "브라운 섀도와 진한 섀도", "블랙 리퀴드 아이라이너", "쉐딩 파우더와 브러시", "브론즈 블러셔", "딥 레드 립스틱과 립라이너", "면봉"],
     steps: [
-      {part:"brow",    zoom:"eye",     title:"또렷한 눈썹",   say:"눈썹 꼬리까지 선명하게 그려 주세요.",                       tip:"꼬리 끝에 점을 먼저 찍어 길이를 정하면 양쪽이 맞아요.", color:"rgba(80,55,40,.40)", w:.08},
+      {part:"brow",    zoom:"brow",     title:"또렷한 눈썹",   say:"눈썹 꼬리까지 선명하게 그려 주세요.",                       tip:"꼬리 끝에 점을 먼저 찍어 길이를 정하면 양쪽이 맞아요.", color:"rgba(80,55,40,.40)", w:.08},
       {part:"shadow",  zoom:"eye",     title:"브라운 베이스", say:"점선 안을 브라운으로 넓게 깔아 주세요. 위로 갈수록 흐리게.", tip:"연한 색 먼저. 진한 색은 다음 단계에서.", color:"rgba(140,95,70,.32)", h:.55},
       {part:"shadow",  zoom:"eye",     title:"스모키 포인트", say:"쌍꺼풀 라인 안쪽만 진한 색으로 덮어 주세요.",               tip:"조금씩 세 번에 나눠 진하게. 한 번에 올리면 지저분해져요.", color:"rgba(70,45,40,.40)", h:.28},
       {part:"liner",   zoom:"eye",     title:"윙 아이라인",   say:"눈꼬리에서 금색 선 끝까지 위로 빼 주세요.",                 tip:"꼬리 끝 점을 먼저 찍고, 눈꼬리에서 그 점까지 이어요. 양쪽 끝점부터 맞추세요.", color:"rgba(20,15,15,.85)", w:.016, wing:.38, lift:.45},
@@ -442,7 +463,8 @@ function drawGuides(){
   }
   const show = k => step === "all" || step === k;
   const P = (part, extra) => drawPart({part, ...DEF[part], ...(extra||{})}, S, unit, true);
-  if (show("eye")){ P("brow"); P("shadow"); P("liner"); }
+  if (show("brow")) P("brow");
+  if (show("eye")){ P("shadow"); P("liner"); }
   if (show("lip")) P("lip");
   if (show("cheek")) P("blush");
   if (show("contour")) P("contour");
@@ -480,7 +502,7 @@ function showLook(){
 function render(now){
   if (video.readyState >= 2){
     // 해상도가 바뀌면(확대 시 고화질 전환) 이전 좌표를 버리고 새로 잡음
-    if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; prevStab = null; outHist = []; }
+    if (video.videoWidth !== lastVW){ lastVW = video.videoWidth; out = {}; crop = null; prevStab = null; outHist = []; shapeTpl = {}; }
     try { process(now); } catch(e){ mode = "오류: " + e.message; }
     frame++;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
