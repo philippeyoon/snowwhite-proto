@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v5.2</title>
+<title>Mirror on the Phone · 시제품 v5.3</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -73,6 +73,21 @@ body:not(.debug) #hud{display:none}
 #cmp figcaption{color:#ddd;font-size:13px}
 #lookPick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.94);border:1px solid var(--gold);border-radius:18px;padding:16px;display:none;z-index:30}
 #lookPick.show{display:block}
+#lookList .lk{display:flex;gap:6px;align-items:stretch}
+#lookList .lk > button[data-look]{flex:1}
+#lookList .try{flex:none;border-radius:14px;padding:0 12px;font-size:13px;border-color:var(--gold);color:var(--gold)}
+#lookList .by{display:block;font-style:normal;font-size:11px;color:var(--gold);margin-top:2px}
+#lookPick.pv #lookList{grid-template-columns:repeat(3,1fr)}
+#lookPick.pv #lookList .lk{flex-direction:column}
+#lookPick.pv #lookList .try{padding:6px 0}
+#tryBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.88);border:1px solid var(--gold);border-radius:16px;padding:12px 14px;display:none;z-index:22}
+#tryBar.show{display:block}
+#tryBar .tt b{color:var(--gold);font-size:16px;display:block}
+#tryBar .tt small{color:#ccc;font-size:12px}
+#tryBar video{width:100%;max-height:30vh;border-radius:10px;margin-top:8px;background:#000;object-fit:cover}
+#tryBar .th{color:#ddd;font-size:13px;margin:8px 0}
+#tryBar .nav{display:flex;gap:8px}
+#tryBar .nav button{flex:1}
 #lookPick h3{margin:0 0 10px;font-size:17px;font-weight:600}
 #lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
 #lookList button{display:flex;justify-content:space-between;align-items:center;text-align:left;border-radius:14px;padding:10px 14px;min-height:56px}
@@ -120,6 +135,7 @@ body:not(.debug) #hud{display:none}
 <div id="hud"></div>
 <div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
+<div id="tryBar"><div class="tt"><b id="tryName"></b><small id="tryBy"></small></div><video id="tryVid" muted loop playsinline hidden></video><p class="th">화면을 누르고 있으면 맨얼굴이 보여요</p><div class="nav"><button id="tryClose">닫기</button><button id="tryGo" class="on">이 룩으로 따라 그리기</button></div></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
 <div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
@@ -482,6 +498,7 @@ const LOOKS = {
   //  · 눈 화장을 먼저 해서 떨어진 가루를 볼 단계에서 정리
   //  · 브러시 단계끼리 묶어 도구를 바꾸는 횟수를 줄임
   // 방법 원칙(tip): 얇게 바르고 덧바르기, 양쪽 번갈아, 점 찍고 잇기, 윤곽 먼저
+  // 크리에이터 실물(받으면 채움): creator: {name:"이름", photo:"완성 사진 주소", video:"타임랩스 영상 주소", voice:{1:"1단계 녹음 주소", ...}}
   office_natural: {
     name: "Office Natural", free: true, desc: "매일 출근용, 5단계 · 무료",
     prep: ["아이브로우 펜슬(갈색)", "피치 톤 섀도", "아이라이너(갈색)", "핑크 블러셔와 브러시", "립 틴트"],
@@ -675,7 +692,7 @@ function drawMarks(unit){
   ctx.restore();
 }
 function drawRefLines(S, unit){
-  if (!proOn) return;
+  if (!proOn || tryOn) return;
   let o = null;
   if (look){ if (lookK < 0) return; o = LOOKS[look].steps[lookK]; }
   else if (step === "brow") o = {part:"brow", ...DEF.brow};
@@ -888,6 +905,7 @@ function drawTurnLabel(o, S, unit, side){
   ctx.restore();
 }
 function drawShapes(S, unit){
+  if (tryOn){ drawTryOn(S, unit); return; }
   if (look){
     const steps = LOOKS[look].steps;
     if (lookK < 0){                                                     // 준비물 화면: 완성될 룩을 색과 모양으로 미리 보여줌
@@ -1259,6 +1277,7 @@ function setPanelPos(v){
 }
 $("#lookPanel").addEventListener("click", e => { const b = e.target.closest("[data-pos]"); if (b){ e.stopPropagation(); setPanelPos(b.dataset.pos); } });
 function startLook(id){
+  if (tryOn) endTry();
   look = id; lookK = -1; $("#lookPick").classList.remove("show");
   $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
   showLook();
@@ -1292,14 +1311,45 @@ function renderLookList(){
   $("#lookPick").classList.toggle("pv", !!pv);
   $("#lookPick h3").textContent = pv ? "내 얼굴에 올려 본 룩이에요. 골라 보세요" : "어떤 룩을 해 볼까요?";
   $("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
-    `<button data-look="${id}">${pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small></span>${L.free ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small><em class="by">${L.creator ? "by " + L.creator.name : "크리에이터 실물 사진·영상 준비 중"}</em></span>${L.free ? '<span class="free">FREE</span>' : ""}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
 }
 function openLookPick(){
   if (regShot && !previews) previews = buildPreviews();
   renderLookList(); $("#lookPick").classList.add("show");
 }
 renderLookList();
-$("#lookList").addEventListener("click", e => { const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look); });
+$("#lookList").addEventListener("click", e => {
+  const t = e.target.closest("[data-try]"); if (t){ startTry(t.dataset.try); return; }
+  const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look);
+});
+// ---- 룩 입어보기: 거울 속 내 얼굴에 룩 전체를 실시간으로 올려 봄. 화면을 누르고 있으면 맨얼굴, 마음에 들면 바로 따라 그리기 ----
+let tryOn = null, tryHold = false;
+function startTry(id){
+  if (look) endLook();
+  tryOn = id; $("#lookPick").classList.remove("show");
+  const L = LOOKS[id], c = L.creator;
+  $("#tryName").textContent = L.name + " 입어보기";
+  $("#tryBy").textContent = c ? "by " + c.name : "크리에이터 실물 사진·영상 준비 중";
+  const v = $("#tryVid"); if (c && c.video){ v.src = c.video; v.hidden = false; v.play().catch(() => {}); } else { v.removeAttribute("src"); v.hidden = true; }
+  $("#tryBar").classList.add("show");
+}
+function endTry(){ tryOn = null; tryHold = false; $("#tryBar").classList.remove("show"); const v = $("#tryVid"); v.pause(); }
+$("#tryGo").addEventListener("click", () => { const id = tryOn; endTry(); startLook(id); });
+$("#tryClose").addEventListener("click", endTry);
+$("#stage").addEventListener("pointerdown", () => { if (tryOn) tryHold = true; });
+for (const ev of ["pointerup","pointercancel","pointerleave"]) $("#stage").addEventListener(ev, () => { tryHold = false; });
+// 실제처럼 보이게: 색을 조금 진하게, 블러셔·섀도·쉐딩은 번지게, 눈썹·아이라인·입술은 피부 결이 비치게(곱하기 합성)
+function drawTryOn(S, unit){
+  if (tryHold) return;                                               // 누르고 있는 동안 맨얼굴
+  const boost = c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)/, (m,r,g,b,a) => `rgba(${r},${g},${b},${Math.min(.85, +a*1.5)})`);
+  for (const st of LOOKS[tryOn].steps){
+    ctx.save();
+    const soft = st.part === "blush" || st.part === "shadow" || st.part === "contour";
+    if (soft) ctx.filter = `blur(${Math.max(2, unit*.035)|0}px)`; else ctx.globalCompositeOperation = "multiply";
+    drawPart({...st, color: boost(st.color)}, S, unit, false);
+    ctx.restore();
+  }
+}
 $("#pickClose").addEventListener("click", () => $("#lookPick").classList.remove("show"));
 $("#look").addEventListener("click", () => { if (look) endLook(); else openLookPick(); });
 $("#voice").addEventListener("click", e => {
