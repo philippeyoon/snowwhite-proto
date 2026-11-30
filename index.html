@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v3.9</title>
+<title>Mirror on the Phone · 시제품 v4.0</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -219,7 +219,7 @@ function toCanon(P){
 const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
 // 맞춤 기준점은 손 근처도 피함 (손이 가리면 근처 점까지 같이 찌그러지기 때문)
 const inBoxesWide = p => handBoxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
-let tiltOn = false, lastP = null, lastHandSide = null, handPts = [], handNear = false, handCm = Infinity, handHold = 0, handFaceT = -1e9, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
+let stroke = null, handTips = [], tiltOn = false, lastP = null, lastHandSide = null, handPts = [], handNear = false, handCm = Infinity, handHold = 0, handFaceT = -1e9, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
 
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
@@ -227,6 +227,7 @@ function process(now){
   { // 작은 화면이라 매 프레임 손 인식 (예전엔 2프레임마다)
     const hr = hands.detectForVideo(small, now);
     handPts = (hr.landmarks||[]).flatMap(L => L.map(p => [p.x*vw, p.y*vh]));
+    handTips = (hr.landmarks||[]).map(L => { const a = L[4] || L[0], b = L[8] || L[L.length-1]; return [(a.x+b.x)/2*vw, (a.y+b.y)/2*vh]; });   // 엄지·검지 끝 가운데 = 붓 잡은 곳
     handBoxes = (hr.landmarks||[]).map(L => {
       let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
       for (const p of L){ const x=p.x*vw, y=p.y*vh; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
@@ -269,9 +270,26 @@ function process(now){
     if (qn && dmin/pxPerCm < 5) lastHandSide = (qn[0] < cx) === (P[33][0] < P[263][0]) ? "R" : "L"; // 사람 기준 오른쪽(R)/왼쪽(L)
     const cm = dmin / pxPerCm; handCm = cm;
     // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
-    const wasNear = handNear;
     if (cm < 2) { handNear = true; handFaceT = now; marks = []; } else handNear = false;
-    if (wasNear && !handNear) onStroke(lastHandSide);
+    // 한 번 그리기(획) 세기: 손이 0.4초 이상 얼굴에 있다가 0.5초 넘게 떨어져야 1회 (손 인식이 잠깐 끊겨도 같은 획으로)
+    //  · 어느 쪽인지는 그리는 동안 매 프레임 붓 잡은 곳(엄지·검지 끝)이 얼굴 가운데선(코끝)의 어느 쪽인지 투표해서 많은 쪽
+    if (handNear){
+      if (!stroke) stroke = {t0: now, away: null, v: {R:0, L:0}};
+      stroke.away = null;
+      if (handTips.length){
+        const tip = handTips.reduce((a,q) => Math.hypot(q[0]-cx, q[1]-cy) < Math.hypot(a[0]-cx, a[1]-cy) ? q : a);
+        stroke.v[(tip[0] < P[1][0]) === (P[33][0] < P[263][0]) ? "R" : "L"]++;   // 영상에서 사람 오른쪽 = 33번 쪽
+      }
+    } else if (stroke){
+      if (stroke.away === null) stroke.away = now;
+      else if (now - stroke.away > 500){
+        if (stroke.away - stroke.t0 >= 400 && stroke.v.R + stroke.v.L > 0){
+          const sd = stroke.v.R >= stroke.v.L ? "R" : "L";
+          lastHandSide = sd; onStroke(sd);
+        }
+        stroke = null;
+      }
+    }
   }
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
   if (handOn && !wasHand && outHist.length) out = outHist[0];
@@ -981,8 +999,8 @@ function checkBalance(auto){
 // 자동 균형 확인: 눈썹·아이라인 단계에서 손을 얼굴에서 뗀 뒤 0.8초 지나면 한 번 (정면일 때)
 let autoArm = false, awayT = 0;
 function autoBalance(now){
-  if (handNear){ autoArm = true; awayT = now; return; }
-  if (!autoArm || !look || lookK < 0 || now - awayT < 800) return;
+  if (handNear || stroke){ autoArm = true; awayT = now; return; }   // 획이 끝난(손 뗀 지 0.5초) 뒤
+  if (!autoArm || !look || lookK < 0 || now - awayT < 300) return;
   if (checkBalance(true)) autoArm = false;                    // 정면이 아니면 정면 볼 때까지 기다렸다가 실행
 }
 function drawBal(now){
