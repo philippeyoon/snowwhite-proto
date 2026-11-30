@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.1</title>
+<title>Mirror on the Phone · 시제품 v2.2</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -43,6 +43,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #lookPick h3{margin:0 0 10px;font-size:17px;font-weight:600}
 #lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
 #lookList button{display:flex;justify-content:space-between;align-items:center;text-align:left;border-radius:14px;padding:10px 14px;min-height:56px}
+#lookPick.pv #lookList{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:62vh;overflow:auto}
+#lookPick.pv #lookList button{flex-direction:column;align-items:stretch;padding:6px;gap:6px;position:relative}
+#lookPick.pv #lookList img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;display:block}
+#lookPick.pv #lookList small{display:none}
+#lookPick.pv #lookList .free{position:absolute;top:10px;right:10px}
 #lookList b{display:block;font-weight:600}
 #lookList small{color:var(--dim)}
 #lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px}
@@ -104,7 +109,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 {
 const VER = "0.10.14";
 const $ = s => document.querySelector(s);
-const view = $("#view"), ctx = view.getContext("2d");
+const view = $("#view"); let ctx = view.getContext("2d"); // 미리보기 그릴 때 잠시 다른 캔버스로 바꿔 씀
 const mini = $("#mini"), mctx = mini.getContext("2d");
 const video = $("#cam"), hud = $("#hud"), msg = $("#msg");
 
@@ -293,7 +298,12 @@ function stepReg(st, P, now){
   if (reg.k === 0 && !reg.based){ // 정면 단계에서 상하 기준값을 먼저 잡음
     const eyeY = (P[33][1]+P[263][1])/2; pitchBase = (P[1][1]-eyeY)/(P[152][1]-eyeY); st.pitch = 0; reg.based = true;
   }
-  if (S.ok(st)){ reg.frames.push(toCanon(P)); reg.y.push(st.yaw); reg.p.push(st.pitch); }
+  if (S.ok(st)){ reg.frames.push(toCanon(P)); reg.y.push(st.yaw); reg.p.push(st.pitch);
+    if (reg.k === 0 && Math.abs(st.yaw) < .04 && blink < .3){ // 정면 사진 한 장 (룩 미리보기용, 기기 밖으로 보내지 않음)
+      if (!regShot) regShot = {img: document.createElement("canvas")};
+      regShot.img.width = snap.width; regShot.img.height = snap.height; regShot.img.getContext("2d").drawImage(snap, 0, 0);
+      regShot.P = P.map(p => p.slice()); previews = null;
+    } }
   if (reg.frames.length >= 8 || now - reg.t0 > 5000){
     if (reg.frames.length >= 4){
       const m = a => a.reduce((s,v)=>s+v,0)/a.length;
@@ -306,7 +316,7 @@ function stepReg(st, P, now){
       msg.textContent = "";
       $("#doneSub").innerHTML = sk.length
         ? `${REG_STAGES.length - sk.length}/${REG_STAGES.length}단계 등록<br>건너뛴 단계: ${sk.join(", ")}<br>다시 하시려면 '자동 얼굴 등록'을 누르세요`
-        : `7단계 모두 등록되었습니다<br>이제 가이드 선을 따라 화장해 보세요`;
+        : `7단계 모두 등록되었습니다`;
       $("#done").querySelector("h2").textContent = "얼굴이 등록되었습니다"; $("#feel").hidden = true;
       $("#done").classList.add("show");
       if (navigator.vibrate) navigator.vibrate([80,60,80]);
@@ -664,7 +674,10 @@ $("#go").addEventListener("click", async () => {
     if (!window.isSecureContext) ld.textContent = "보안 연결(https)에서만 카메라를 쓸 수 있습니다. https 주소로 열어 주세요.";
   }
 });
-$("#doneOk").addEventListener("click", () => $("#done").classList.remove("show"));
+$("#doneOk").addEventListener("click", () => {
+  $("#done").classList.remove("show");
+  if (regShot && !look && $("#done").querySelector("h2").textContent === "얼굴이 등록되었습니다") openLookPick(); // 등록 직후: 내 얼굴 미리보기로 룩 고르기
+});
 // 성공 기준: "빨랐어요" 비율 (두 번째 사용부터). 지금은 이 기기에만 기록
 $("#feel").addEventListener("click", e => {
   const b = e.target.closest("[data-feel]"); if (!b) return;
@@ -681,11 +694,47 @@ function startLook(id){
   $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
   showLook();
 }
-$("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
-  `<button data-look="${id}"><span><b>${L.name}</b><small>${L.desc}</small></span>${L.free ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+// ---- 룩 미리보기: 등록 때 찍은 정면 사진에 각 룩의 화장을 모두 올린 그림 ----
+let regShot = null, previews = null;
+function buildPreviews(){
+  if (!regShot) return null;
+  const P = regShot.P, img = regShot.img;
+  const x0r = P[234][0], x1r = P[454][0], y0r = P[10][1], y1r = P[152][1];
+  const cx = (x0r+x1r)/2, cy = (y0r+y1r)/2;
+  let h = (y1r-y0r)*1.25, w = h*.8; if (w < (x1r-x0r)*1.2){ w = (x1r-x0r)*1.2; h = w/.8; }
+  const x0 = cx-w/2, y0 = cy-h/2, W = 320, H = 400;
+  const res = {}, saved = ctx;
+  for (const [id, L] of Object.entries(LOOKS)){
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    ctx = c.getContext("2d");
+    ctx.save(); ctx.translate(W,0); ctx.scale(-1,1); ctx.drawImage(img, x0, y0, w, h, 0, 0, W, H); ctx.restore(); // 거울처럼 좌우 반전
+    const S = i => [W - (P[i][0]-x0)/w*W, (P[i][1]-y0)/h*H];
+    const unit = Math.hypot(S(263)[0]-S(33)[0], S(263)[1]-S(33)[1]);
+    for (const st of L.steps){
+      ctx.filter = (st.part === "blush" || st.part === "contour" || st.part === "shadow") ? `blur(${Math.max(2, unit*.03)}px)` : "none"; // 볼·쉐딩·섀도는 번진 느낌
+      drawPart(st, S, unit, false);
+    }
+    ctx.filter = "none";
+    res[id] = c.toDataURL("image/jpeg", .85);
+  }
+  ctx = saved;
+  return res;
+}
+function renderLookList(){
+  const pv = previews;
+  $("#lookPick").classList.toggle("pv", !!pv);
+  $("#lookPick h3").textContent = pv ? "내 얼굴에 올려 본 룩이에요. 골라 보세요" : "어떤 룩을 해 볼까요?";
+  $("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
+    `<button data-look="${id}">${pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small></span>${L.free ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+}
+function openLookPick(){
+  if (regShot && !previews) previews = buildPreviews();
+  renderLookList(); $("#lookPick").classList.add("show");
+}
+renderLookList();
 $("#lookList").addEventListener("click", e => { const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look); });
 $("#pickClose").addEventListener("click", () => $("#lookPick").classList.remove("show"));
-$("#look").addEventListener("click", () => { if (look) endLook(); else $("#lookPick").classList.add("show"); });
+$("#look").addEventListener("click", () => { if (look) endLook(); else openLookPick(); });
 $("#voice").addEventListener("click", e => {
   if (!canSpeak){ msg.textContent = "이 브라우저는 음성 안내를 지원하지 않습니다"; setTimeout(()=>msg.textContent="",2500); return; }
   voiceOn = !voiceOn;
