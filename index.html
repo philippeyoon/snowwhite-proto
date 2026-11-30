@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v3.8</title>
+<title>Mirror on the Phone · 시제품 v3.9</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -93,6 +93,8 @@ body.looking #hud{display:none}
 #lookPanel p{margin:0 0 10px;color:#ddd;font-size:14px}
 #lookPanel #lkTip{color:var(--gold);font-size:13px;margin:-4px 0 10px}
 #lookPanel #lkTip:empty{display:none}
+#lookPanel #lkTurn{color:#fff;font-size:13px;margin:-4px 0 10px;font-weight:600}
+#lookPanel #lkTurn:empty{display:none}
 #lookPanel ul{margin:0 0 10px;padding-left:18px;color:#ddd;font-size:14px}
 #lookPanel .nav{display:flex;gap:8px}
 #lookPanel .nav button{flex:1}
@@ -120,7 +122,7 @@ body.looking #hud{display:none}
 <div id="msg"></div><div id="tilt"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
-<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
+<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
   <button id="look">룩 선택</button>
@@ -267,7 +269,9 @@ function process(now){
     if (qn && dmin/pxPerCm < 5) lastHandSide = (qn[0] < cx) === (P[33][0] < P[263][0]) ? "R" : "L"; // 사람 기준 오른쪽(R)/왼쪽(L)
     const cm = dmin / pxPerCm; handCm = cm;
     // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
+    const wasNear = handNear;
     if (cm < 2) { handNear = true; handFaceT = now; marks = []; } else handNear = false;
+    if (wasNear && !handNear) onStroke(lastHandSide);
   }
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
   if (handOn && !wasHand && outHist.length) out = outHist[0];
@@ -485,23 +489,24 @@ function speak(text){
 function poly(pts, close){ ctx.beginPath(); pts.forEach((p,k) => k ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1])); if (close) ctx.closePath(); }
 const avgPt = a => a.reduce((s,p)=>[s[0]+p[0]/a.length, s[1]+p[1]/a.length],[0,0]);
 // active=true: 지금 할 단계(금색 선 + 색), false: 끝난 단계(색만 옅게)
-function drawPart(o, S, unit, active){
+const pick = (arr, side) => side ? [arr[side === "R" ? 0 : 1]] : arr;   // [사람 오른쪽, 왼쪽] 중 한쪽만
+function drawPart(o, S, unit, active, side){
   const gold = w => { if (!active) return; ctx.strokeStyle = GOLD; ctx.lineWidth = Math.min(w, 3); ctx.stroke(); }; // 확대해도 금색 선은 얇게 (최대 3px)
   const fillC = () => { ctx.fillStyle = o.color; ctx.fill(); };
   if (o.part === "brow"){
     // 눈썹 윤곽선: 위·아래 테두리를 이은 모양 안을 채우고, 지금 단계면 금색 테두리
-    for (const ol of [BROW_R_OL, BROW_L_OL]){
+    for (const ol of pick([BROW_R_OL, BROW_L_OL], side)){
       poly(ol.map(S), true); fillC();
       if (active) gold(Math.max(1.5, unit*.010));
     }
   } else if (o.part === "shadow"){
-    for (const [lid, brow] of [[LID_R,BROW_R],[LID_L,BROW_L]]){
+    for (const [lid, brow] of pick([[LID_R,BROW_R],[LID_L,BROW_L]], side)){
       const lp = lid.map(S), bc = avgPt(brow.map(S)), ec = avgPt(lp), up = [(bc[0]-ec[0])*o.h, (bc[1]-ec[1])*o.h];
       poly([...lp, ...lp.slice().reverse().map(p => [p[0]+up[0], p[1]+up[1]])], true); fillC();
       if (active){ ctx.setLineDash([6,5]); gold(Math.max(2, unit*.012)); ctx.setLineDash([]); }
     }
   } else if (o.part === "liner"){
-    for (const [lid, outer, inner] of [[LID_R,33,133],[LID_L,263,362]]){
+    for (const [lid, outer, inner] of pick([[LID_R,33,133],[LID_L,263,362]], side)){
       const lp = lid.map(S), ou = S(outer), n = S(inner), dx=ou[0]-n[0], dy=ou[1]-n[1], len=Math.hypot(dx,dy);
       const ang = Math.atan2(dy,dx) + (ou[0] < n[0] ? o.lift : -o.lift);
       poly([...lp, [ou[0]+Math.cos(ang)*len*o.wing, ou[1]+Math.sin(ang)*len*o.wing]]);
@@ -509,7 +514,7 @@ function drawPart(o, S, unit, active){
       gold(Math.max(2, unit*o.w));
     }
   } else if (o.part === "blush"){
-    for (const [c, edge] of [[205,234],[425,454]]){
+    for (const [c, edge] of pick([[205,234],[425,454]], side)){
       const p = S(c), e = S(edge), ang = Math.atan2(e[1]-p[1], e[0]-p[0]);
       ctx.beginPath(); ctx.ellipse((p[0]*2+e[0])/3, (p[1]*2+e[1])/3, unit*.28*o.size, unit*.17*o.size, ang, 0, Math.PI*2); fillC();
       if (active){ ctx.setLineDash([5,6]); gold(2); ctx.setLineDash([]); }
@@ -517,7 +522,7 @@ function drawPart(o, S, unit, active){
   } else if (o.part === "lip"){
     poly(LIPS.map(S), true); fillC(); gold(Math.max(2, unit*.012));
   } else if (o.part === "contour"){
-    for (const [a, b] of [[234,61],[454,291]]){
+    for (const [a, b] of pick([[234,61],[454,291]], side)){
       const p = S(a), q = S(b), e = [p[0]+(q[0]-p[0])*o.len, p[1]+(q[1]-p[1])*o.len];
       ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(e[0],e[1]);
       ctx.strokeStyle = o.color; ctx.lineWidth = unit*.09; ctx.stroke(); gold(2);
@@ -665,6 +670,32 @@ function drawMirror(S, part){
   ctx.beginPath(); pts.forEach((p,k) => k ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1])); ctx.stroke();
   ctx.restore();
 }
+// ---- 좌우 번갈아 그리기 ----
+const PAIRED = new Set(["brow","shadow","liner","blush","contour"]);
+let turn = {key:null, side:"L", n:{R:0, L:0}};
+function turnNow(){
+  const key = look + ":" + lookK;
+  if (turn.key !== key) turn = {key, side:"L", n:{R:0, L:0}};       // 단계마다 화면 왼쪽부터
+  return turn;
+}
+function turnText(){
+  if (!look || lookK < 0 || !PAIRED.has(LOOKS[look].steps[lookK].part)) return "";
+  const t = turnNow(), nm = x => x === "R" ? "오른쪽" : "왼쪽";
+  return `좌우 번갈아 · 화면 왼쪽 ${t.n.L}회 · 오른쪽 ${t.n.R}회 → 이번엔 화면 ${nm(t.side)}`;
+}
+function onStroke(side){                                             // 손을 뗄 때마다: 그린 쪽 횟수 +1, 차례는 반대쪽으로
+  if (!look || lookK < 0 || !PAIRED.has(LOOKS[look].steps[lookK].part) || !side) return;
+  const t = turnNow(); t.n[side]++; t.side = side === "R" ? "L" : "R";
+  $("#lkTurn").textContent = turnText();
+}
+function drawTurnLabel(o, S, unit, side){
+  const k = side === "R" ? 0 : 1;
+  const anchor = {brow:[BROW_R, BROW_L], shadow:[BROW_R, BROW_L], liner:[LID_R, LID_L], blush:[[205],[425]], contour:[[234],[454]]}[o.part][k];
+  const c = avgPt(anchor.map(S)), y = c[1] - unit*(o.part === "blush" || o.part === "contour" ? .14 : .12);
+  ctx.save(); ctx.font = `700 ${Math.max(13, unit*.06)|0}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.lineJoin = "round";
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.strokeText("이번 차례", c[0], y); ctx.fillStyle = GOLD; ctx.fillText("이번 차례", c[0], y);
+  ctx.restore();
+}
 function drawShapes(S, unit){
   if (look){
     const steps = LOOKS[look].steps;
@@ -672,9 +703,19 @@ function drawShapes(S, unit){
       for (const st of steps){ drawPart(st, S, unit, false); drawOutline(st, S, unit); }
       return;
     }
-    // 손을 떼고 있을 때: 룩 전체의 모양과 색을 보여주고, 지금 단계만 금색으로 강조
-    steps.forEach((st, k) => { if (k !== lookK){ drawPart(st, S, unit, false); drawOutline(st, S, unit); } });
-    drawPart(steps[lookK], S, unit, true);                              // 지금 단계: 금색 가이드
+    // 순서대로: 끝난 단계 = 색, 아직 안 한 단계 = 옅은 테두리(밑그림), 지금 단계 = 색 + 금색 가이드
+    steps.forEach((st, k) => {
+      if (k < lookK) drawPart(st, S, unit, false);
+      else if (k > lookK){ ctx.save(); ctx.globalAlpha *= .4; drawOutline(st, S, unit); ctx.restore(); }
+    });
+    const cur = steps[lookK];
+    if (PAIRED.has(cur.part)){                                          // 좌우 번갈아: 이번 차례 쪽만 금색으로 강조
+      const t = turnNow(), other = t.side === "R" ? "L" : "R";
+      drawPart(cur, S, unit, false);
+      ctx.save(); ctx.globalAlpha *= .5; drawOutline(cur, S, unit, other); ctx.restore();
+      drawPart(cur, S, unit, true, t.side);
+      drawTurnLabel(cur, S, unit, t.side);
+    } else drawPart(cur, S, unit, true);
     return;
   }
   const show = k => step === "all" || step === k;
@@ -687,17 +728,26 @@ function drawShapes(S, unit){
 }
 // 룩의 색으로 테두리 (진하게): 시작 화면에서 모양을 알아보기 쉽게
 const solid = c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, "rgba($1,$2,$3,.9)");
-function drawOutline(o, S, unit){
+function drawOutline(o, S, unit, side){
   ctx.strokeStyle = solid(o.color); ctx.lineWidth = 1.5;
-  if (o.part === "brow") for (const ol of [BROW_R_OL, BROW_L_OL]){ poly(ol.map(S), true); ctx.stroke(); }
+  if (o.part === "brow") for (const ol of pick([BROW_R_OL, BROW_L_OL], side)){ poly(ol.map(S), true); ctx.stroke(); }
   else if (o.part === "lip"){ poly(LIPS.map(S), true); ctx.stroke(); }
-  else if (o.part === "shadow") for (const [lid, brow] of [[LID_R,BROW_R],[LID_L,BROW_L]]){
+  else if (o.part === "shadow") for (const [lid, brow] of pick([[LID_R,BROW_R],[LID_L,BROW_L]], side)){
     const lp = lid.map(S), bc = avgPt(brow.map(S)), ec = avgPt(lp), up = [(bc[0]-ec[0])*o.h, (bc[1]-ec[1])*o.h];
     poly([...lp, ...lp.slice().reverse().map(p => [p[0]+up[0], p[1]+up[1]])], true); ctx.stroke();
   }
-  else if (o.part === "blush") for (const [c, edge] of [[205,234],[425,454]]){
+  else if (o.part === "blush") for (const [c, edge] of pick([[205,234],[425,454]], side)){
     const p = S(c), e = S(edge), ang = Math.atan2(e[1]-p[1], e[0]-p[0]);
     ctx.beginPath(); ctx.ellipse((p[0]*2+e[0])/3, (p[1]*2+e[1])/3, unit*.28*o.size, unit*.17*o.size, ang, 0, Math.PI*2); ctx.stroke();
+  }
+  else if (o.part === "liner") for (const [lid, outer, inner] of pick([[LID_R,33,133],[LID_L,263,362]], side)){
+    const lp = lid.map(S), ou = S(outer), n = S(inner), dx=ou[0]-n[0], dy=ou[1]-n[1], len=Math.hypot(dx,dy);
+    const ang = Math.atan2(dy,dx) + (ou[0] < n[0] ? o.lift : -o.lift);
+    poly([...lp, [ou[0]+Math.cos(ang)*len*o.wing, ou[1]+Math.sin(ang)*len*o.wing]]); ctx.stroke();
+  }
+  else if (o.part === "contour") for (const [a, b] of pick([[234,61],[454,291]], side)){
+    const p = S(a), q = S(b), e = [p[0]+(q[0]-p[0])*o.len, p[1]+(q[1]-p[1])*o.len];
+    ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(e[0],e[1]); ctx.stroke();
   }
 }
 function showLook(){
@@ -716,7 +766,7 @@ function showLook(){
   if (lookK < 0){ // 시작 전 준비물 화면
     $("#lkCount").textContent = `${L.steps.length}단계`;
     $("#lkDots").innerHTML = "";
-    $("#lkTitle").textContent = "준비물";
+    $("#lkTitle").textContent = "준비물"; $("#lkTurn").textContent = "";
     $("#lkSay").innerHTML = "<ul>" + L.prep.map(x => `<li>${x}</li>`).join("") + "</ul>";
     $("#lkTip").textContent = "시작하면 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
     $("#lkNext").textContent = "시작";
@@ -727,6 +777,7 @@ function showLook(){
   $("#lkCount").textContent = `${lookK+1} / ${L.steps.length}`;
   $("#lkTitle").textContent = s.title; $("#lkSay").textContent = s.say;
   $("#lkTip").textContent = s.tip ? "팁 · " + s.tip : "";
+  $("#lkTurn").textContent = turnText();
   $("#lkDots").innerHTML = L.steps.map((_,k) => `<i class="${k<lookK?"done":k===lookK?"now":""}"></i>`).join("");
   $("#lkNext").textContent = lookK === L.steps.length-1 ? "완성" : "다음";
   step = s.zoom; // 확대가 켜져 있으면 이 단계 부위로 이동
