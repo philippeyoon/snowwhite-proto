@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v5.0</title>
+<title>Mirror on the Phone · 시제품 v5.1</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -276,9 +276,9 @@ function process(now){
   const poseKeys = keys.filter(k => !k.eyesClosed && !k.mouthOpen);
   const nearest = poseKeys.length ? poseKeys.reduce((a,k) => Math.hypot(k.yaw-yaw,k.pitch-pitch) < Math.hypot(a.yaw-yaw,a.pitch-pitch) ? k : a) : null;
   const closedKey = keys.find(k => k.eyesClosed), openKey = keys.find(k => k.mouthOpen);
-  // 손이 화면에 있으면(사라진 뒤 0.4초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
+  // 손이 화면에 있으면(사라진 뒤 0.15초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
   if (HS.boxes.length) HS.seenT = now;
-  HS.present = now - HS.seenT < 400; const handOn = HS.present;
+  HS.present = now - HS.seenT < 150; const handOn = HS.present;   // 손이 사라지면 0.15초 뒤 바로 보통 모드로
   // 손이 얼굴 위에 있으면 안내선을 숨김 (그리는 동안은 깨끗한 거울, 손을 떼면 다시 나타남)
   { // 손가락·손의 점 중 얼굴(타원)에 가장 가까운 점까지의 거리를 cm로 환산 (홍채로 맞춘 mm 자 기준)
     const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]);
@@ -327,7 +327,7 @@ function process(now){
   const fitPose = fitter(nearest), fitClosed = fitter(closedKey), fitOpen = fitter(openKey);
   usedKey = nearest ? nearest.name : "-";
   // 손 모드인데 맞출 기준이 없으면(지도 미등록, 또는 손이 얼굴을 너무 많이 가림) 찌그러진 선 대신 직전 선을 유지
-  if (handOn && !fitPose && Object.keys(out).length){
+  if (HS.near && !fitPose && Object.keys(out).length){             // 손이 얼굴 가까이 있는 동안만 멈춤 (떼면 바로 따라감)
     mode = keys.length ? "정지 (손이 얼굴을 많이 가림)" : "정지 (얼굴 등록을 하면 손이 있어도 선이 따라옵니다)";
     return;
   }
@@ -359,7 +359,7 @@ function process(now){
     // 차이가 작으면(떨림) 천천히, 크면(실제 움직임·고개 돌림) 바로 따라감
     const m = o ? (Tm ? Tm(o) : o) : null;
     let al = 1;
-    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(handOn ? .7 : 1, Math.max(.35, r*r)); }
+    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(HS.near ? .7 : 1, Math.max(.35, r*r)); }
     nxt[i] = m ? [m[0]+(p[0]-m[0])*al, m[1]+(p[1]-m[1])*al] : p;
   }
   // 기준점 따라가기: 한번 잡은 눈·입술 윤곽 모양을 기준점에 붙여 빠르게 이동
