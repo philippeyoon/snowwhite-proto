@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.7</title>
+<title>Mirror on the Phone · 시제품 v2.8</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -90,6 +90,15 @@ body.looking #hud{display:none}
 #lookPanel .nav{display:flex;gap:8px}
 #lookPanel .nav button{flex:1}
 #lookPanel .dots{display:flex;gap:5px;margin:6px 0 8px}
+/* 아래 위치: 위아래 높이를 절반으로 (준비물은 3열, 글씨·여백·버튼 작게) */
+#lookPanel.pos-B{padding:7px 14px}
+#lookPanel.pos-B .dots{margin:4px 0 3px}
+#lookPanel.pos-B h3{font-size:15px;margin:2px 0 1px}
+#lookPanel.pos-B p{font-size:13px;margin:0 0 3px;line-height:1.4}
+#lookPanel.pos-B ul{columns:3;column-gap:18px;margin:0 0 3px;padding-left:16px;font-size:13px;line-height:1.45}
+#lookPanel.pos-B #lkTip{font-size:12px;margin:0 0 2px}
+#lookPanel.pos-B .top .pos button{padding:1px 7px;font-size:11px}
+#lookPanel.pos-B .nav button{padding:7px 10px;min-height:0;font-size:14px}
 #lookPanel .dots i{flex:1;height:3px;border-radius:2px;background:#444}
 #lookPanel .dots i.done{background:var(--gold)}
 #lookPanel .dots i.now{background:#fff}
