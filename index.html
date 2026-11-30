@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.8</title>
+<title>Mirror on the Phone · 시제품 v4.9</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -149,7 +149,6 @@ body:not(.debug) #hud{display:none}
   <nav class="legal"><a href="about.html">About &amp; Pricing</a><a href="terms.html">Terms</a><a href="refund.html">Refunds</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a></nav>
 </div>
 <video id="cam" playsinline muted style="display:none"></video>
-<svg width="0" height="0" style="position:absolute"><filter id="sharp"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -0.15 0 -0.15 1.6 -0.15 0 -0.15 0"/></filter></svg>
 
 <script type="module">
 {
@@ -169,11 +168,11 @@ const BROW_R = [70,63,105,66,107], BROW_L = [300,293,334,296,336];
 const BROW_R_LO = [46,53,52,65,55], BROW_L_LO = [276,283,282,295,285]; // 눈썹 아래 테두리 (바깥→안쪽)
 const BROW_R_OL = [...BROW_R, ...BROW_R_LO.slice().reverse()], BROW_L_OL = [...BROW_L, ...BROW_L_LO.slice().reverse()]; // 눈썹 윤곽
 const STABLE = [10,151,9,8,168,6,197,195,5,4,1,152,234,454,33,133,362,263,127,356];
-const GUIDE_IDX = [...new Set([2,152,129,358,468,469,470,471,472,473,474,475,476,477,...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO,205,425,234,454,61,291,33,263,133,362])];
+const GUIDE_IDX = [...new Set([1,168,6,197,195,5,4,2,152,129,358,468,469,470,471,472,473,474,475,476,477,...LIPS,...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO,205,425,234,454,61,291,33,263,133,362])];
 const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...BROW_L_LO]);
 
 let face, hands, step = "all", zoomOn = false, zoomSide = "L";
-let zoomMul = 1, zoomPan = [0,0], zoomLock = null, dragged = false, zoomAtLimit = false, hwZoom = 1; // 확대 배율, 끌어서 옮긴 정도, 고정한 위치
+let zoomMul = 1, zoomPan = [0,0], zoomLock = null, dragged = false; // 확대 배율, 끌어서 옮긴 정도, 고정한 위치
 let keys = [];             // 각도·표정별 얼굴 지도 {name, yaw, pitch, pts, eyesClosed, mouthOpen}
 let reg = null;            // 진행 중인 자동 등록 상태
 let pitchBase = 0, jaw = 0, usedKey = "-", lastSt = {yaw:0, pitch:0};
@@ -188,7 +187,7 @@ const REG_STAGES = [
 ];
 let out = {};              // 화면에 그리는 최종 점 (영상 픽셀 좌표)
 let lastSeen = 0, mode = "-", blink = 0;
-let sharpOK = true, zoomT = 0, procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
+let procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
 
 async function loadModels(){
   const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
@@ -365,15 +364,14 @@ function process(now){
   }
   // 기준점 따라가기: 한번 잡은 눈·입술 윤곽 모양을 기준점에 붙여 빠르게 이동
   //  · 눈: 눈 안쪽 끝(윗·아래 꺼풀이 만나는 점) 기준, 두 눈 안쪽 끝을 이은 선으로 기울기·크기
-  //  · 입술: 양쪽 입꼬리(윗·아랫입술이 만나는 점) 기준
+  //  · 입술: 코 밑과 콧날 기준 (머리 움직임을 바로 따라감, 입 모양은 손이 없을 때 천천히 갱신)
   //  · 눈썹: 눈썹 앞머리(안쪽 끝) 기준, 두 앞머리를 이은 선으로 기울기·크기
   //  · 모양 자체는 손이 근처에 없고 눈을 뜨고 있을 때만 천천히 갱신 (손이 와도 모양이 찌그러지지 않음)
   const frameOf = (a, b) => { const ang = Math.atan2(b[1]-a[1], b[0]-a[0]), d = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return {c:Math.cos(ang), s:Math.sin(ang), d}; };
   const toLocal = (p, o, F) => { const x=(p[0]-o[0])/F.d, y=(p[1]-o[1])/F.d; return [x*F.c + y*F.s, -x*F.s + y*F.c]; };
   const toWorld = (v, o, F) => [o[0] + (v[0]*F.c - v[1]*F.s)*F.d, o[1] + (v[0]*F.s + v[1]*F.c)*F.d];
-  const inner = frameOf(nxt[133], nxt[362]), mouth = frameOf(nxt[61], nxt[291]), browIn = frameOf(nxt[107], nxt[336]);
-  const mouthO = [(nxt[61][0]+nxt[291][0])/2, (nxt[61][1]+nxt[291][1])/2];
-  for (const G of [{ids:LID_R, o:nxt[133], F:inner, eye:true}, {ids:LID_L, o:nxt[362], F:inner, eye:true}, {ids:LIPS, o:mouthO, F:mouth, eye:false},
+  const inner = frameOf(nxt[133], nxt[362]), noseF = frameOf(nxt[168], nxt[2]), browIn = frameOf(nxt[107], nxt[336]);   // 입술: 코 밑(2번) 기준, 콧날(168→2) 방향
+  for (const G of [{ids:LID_R, o:nxt[133], F:inner, eye:true}, {ids:LID_L, o:nxt[362], F:inner, eye:true}, {ids:LIPS, o:nxt[2], F:noseF, eye:false},
                    {ids:[...BROW_R,...BROW_R_LO], o:nxt[107], F:browIn, eye:false}, {ids:[...BROW_L,...BROW_L_LO], o:nxt[336], F:browIn, eye:false}]){ // 눈썹: 앞머리 기준
     const near = handOn && G.ids.some(i => inBoxesWide(P[i]));
     const canLearn = !near && !(G.eye && blink > .3);
@@ -430,10 +428,7 @@ function setCrop(){
     let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
     for (const p of region){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
     let w = Math.min(Math.max(Math.max(x1-x0, (y1-y0)*ca)*3.6, vw*.34), vw); // 기본은 약 3배 확대
-    // 화질 한도: 카메라 화소 1개가 화면 화소 3개 넘게 늘어나면 뭉개지므로, 그보다 더는 확대하지 않음
-    const wMin = Math.min(vw, Math.max(vw*.15, cw/3));
-    zoomAtLimit = w / zoomMul <= wMin + 1;
-    w = Math.min(Math.max(w / zoomMul, wMin), vw);
+    w = Math.min(Math.max(w / zoomMul, vw*.15), vw);                              // ＋로 더 키워도 최대 약 6.5배 (그 이상은 화질이 깨짐)
     let h = w/ca; if (h > vh){ h = vh; w = h*ca; }
     let cx=(x0+x1)/2, cy=(y0+y1)/2;
     if (zoomLock){ cx = zoomLock[0]; cy = zoomLock[1]; }   // 고정: 얼굴이 움직여도 화면이 따라가지 않음
@@ -773,25 +768,55 @@ function drawBrowMap(S, unit){
   }
   ctx.restore();
 }
-// ---- 입술 8점 축: 윗입술 5점(양쪽 입꼬리 · 산 2개 · 산 사이 골) + 아랫입술 3점(가운데 · 양쪽 볼록한 곳). 얼굴 가운데선 기준 좌우 대칭 ----
+// ---- 입술 8점 축: 윗입술 5점(양쪽 입꼬리 · 산 2개 · 산 사이 골) + 아랫입술 3점(가운데 · 양쪽 볼록한 곳). 코끝·콧날 기준으로 붙어 따라감, 콧날 선 기준 좌우 대칭 ----
+// 입술 기준 틀: 코끝(1번)을 원점, 콧날(코끝→미간 168번) 방향을 세로축으로. 입술 표시를 코에 붙여 머리 움직임을 바로 따라가게 함
+// 콧날 점 8개(미간~코끝~코 밑)에 직선을 맞춰 방향을 잡음 → 점 2개만 쓸 때보다 흔들림이 적음
+const NOSE = [168,6,197,195,5,4,1,2];
+function noseFrame(Q){
+  const pts = NOSE.map(Q), n = pts.length, m = pts.reduce((a,p) => [a[0]+p[0]/n, a[1]+p[1]/n], [0,0]);
+  let sxx = 0, syy = 0, sxy = 0; for (const p of pts){ const x = p[0]-m[0], y = p[1]-m[1]; sxx += x*x; syy += y*y; sxy += x*y; }
+  const th = .5*Math.atan2(2*sxy, sxx-syy); let dn = [Math.cos(th), Math.sin(th)];
+  if ((Q(1)[0]-Q(168)[0])*dn[0] + (Q(1)[1]-Q(168)[1])*dn[1] < 0) dn = [-dn[0], -dn[1]];   // 아래(코끝) 쪽을 향하게
+  const proj = p => (p[0]-m[0])*dn[0] + (p[1]-m[1])*dn[1];
+  const L = Math.sqrt(pts.reduce((a,p) => a + proj(p)**2, 0) / n) * 3.5 || 1;                // 콧날 길이 (점 8개의 퍼짐으로 계산 → 한두 점이 흔들려도 안정)
+  const t = m, ex = [-dn[1], dn[0]];                                                          // 원점: 콧날 점들의 가운데
+  return {loc: p => [((p[0]-t[0])*ex[0]+(p[1]-t[1])*ex[1])/L, ((p[0]-t[0])*dn[0]+(p[1]-t[1])*dn[1])/L],
+          w: q => [t[0]+(ex[0]*q[0]+dn[0]*q[1])*L, t[1]+(ex[1]*q[0]+dn[1]*q[1])*L]};
+}
+let lipShape = null, lipShapeHist = [], lipPrev = null;
 function drawLipMap(S, unit){
-  const F = faceFrame(VID), L = i => F.loc(out[i]);
-  const mid = (L(2)[0] + L(152)[0]) / 2;                              // 얼굴 가운데선 (코 밑 ~ 턱 끝)
-  const sym = (a, b) => ({X: (Math.abs(a[0]-mid) + Math.abs(b[0]-mid))/2, Y: (a[1]+b[1])/2});
-  // 아랫입술 양쪽 점: 아랫입술 테두리 점 중에서 윗입술 산과 가로 위치가 가장 가까운 점 (산 바로 아래 볼록한 곳)
-  const lowSide = (cands, peak) => cands.map(L).reduce((a,q) => Math.abs(q[0]-peak[0]) < Math.abs(a[0]-peak[0]) ? q : a);
-  const c = sym(L(61), L(291)), pk = sym(L(37), L(267)), lo = sym(lowSide([146,91,181,84], L(37)), lowSide([375,321,405,314], L(267)));
-  const top = L(0)[1], bot = L(17)[1], nose = L(2)[1];
-  const sR = Math.sign(L(61)[0] - mid) || -1;                         // 사람 오른쪽(61번)이 가운데선의 어느 쪽인지
-  const W = (x, y) => F.w([mid + x, y]);
-  // 선 끝점 6개 + 점 6개 (영상 좌표)
-  const live = [W(0, nose+.03), W(0, bot+.08), W(-c.X-.05, c.Y), W(c.X+.05, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
-                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, top),     // 윗입술 5점
-                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, bot)];                                      // 아랫입술 3점
-  const P2 = rigidPts(RG.lip, "lip", live).map(toScr);
+  if (!lastP) return;
+  const Q = i => out[i] || lastP[i], F = noseFrame(Q), L = i => F.loc(Q(i));   // 떨림을 거른 점(out)으로 계산
+  // 입을 다물고 손이 없을 때만 입술 모양을 (콧날 기준 좌표로) 새로 배움 → 몇 프레임 늦게, 천천히 반영
+  if (!HS.near && jaw < .12){
+    const sym = (a, b) => ({X: (Math.abs(a[0]) + Math.abs(b[0]))/2, Y: (a[1]+b[1])/2});   // 콧날 선(x=0) 기준 좌우 대칭
+    const lowSide = (cands, peak) => cands.map(L).reduce((a,q) => Math.abs(q[0]-peak[0]) < Math.abs(a[0]-peak[0]) ? q : a);
+    const fresh = {c: sym(L(61), L(291)), pk: sym(L(37), L(267)), lo: sym(lowSide([146,91,181,84], L(37)), lowSide([375,321,405,314], L(267))),
+                   top: L(0)[1], bot: L(17)[1], nose: L(2)[1]};
+    lipShapeHist.push(fresh); if (lipShapeHist.length > 5) lipShapeHist.shift();
+    const o = lipShapeHist[0];
+    if (!lipShape) lipShape = JSON.parse(JSON.stringify(o));
+    else { const m = (a, b) => a + (b - a)*.25;
+      for (const k of ["c","pk","lo"]){ lipShape[k].X = m(lipShape[k].X, o[k].X); lipShape[k].Y = m(lipShape[k].Y, o[k].Y); }
+      for (const k of ["top","bot","nose"]) lipShape[k] = m(lipShape[k], o[k]); }
+  }
+  const M = lipShape; if (!M) return;
+  const sR = Math.sign(L(61)[0]) || -1;                              // 사람 오른쪽(61번)이 콧날 선의 어느 쪽인지
+  const W = (x, y) => F.w([x, y]);
+  const c = M.c, pk = M.pk, lo = M.lo;
+  // 선 끝점 8개 + 점 8개 (영상 좌표): 세로 가운데선은 콧날 선의 연장선
+  const live = [W(0, M.nose - .1), W(0, M.bot + .25), W(-c.X-.15, c.Y), W(c.X+.15, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
+                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, M.top),     // 윗입술 5점
+                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, M.bot)];                                      // 아랫입술 3점
+  // 아주 작은 흔들림은 천천히, 실제 움직임은 바로 따라가게 (눈썹·눈 가이드와 같은 방식)
+  const tgt = rigidPts(RG.lip, "lip", live);
+  if (!lipPrev || lipPrev.length !== tgt.length) lipPrev = tgt.map(p => p.slice());
+  else { const u = Math.hypot(out[263][0]-out[33][0], out[263][1]-out[33][1]) * .02;
+    lipPrev = lipPrev.map((q,k) => { const p = tgt[k], r = Math.hypot(p[0]-q[0], p[1]-q[1]) / u, al = Math.min(1, Math.max(.3, r*r)); return [q[0]+(p[0]-q[0])*al, q[1]+(p[1]-q[1])*al]; }); }
+  const P2 = lipPrev.map(toScr);
   const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
-  seg(P2[0], P2[1]);                                                  // 세로 가운데선 (좌우 대칭 기준)
+  seg(P2[0], P2[1]);                                                  // 세로 가운데선 (콧날 연장, 좌우 대칭 기준)
   seg(P2[2], P2[3]);                                                  // 입꼬리 수평선
   ctx.setLineDash([]); seg(P2[4], P2[5]);                             // 양쪽 산 높이선
   seg(P2[6], P2[7]);                                                  // 아랫입술 볼록한 곳 높이선
@@ -958,12 +983,8 @@ function render(now){
     setCrop();
     ctx.save(); ctx.translate(view.width,0); ctx.scale(-1,1);
     ctx.imageSmoothingQuality = "high";
-    const sharpen = zoomOn && sharpOK && view.width / crop[2] > 1.5;      // 확대해서 많이 늘릴 때만 윤곽 또렷하게
-    if (sharpen) ctx.filter = "url(#sharp)";
     ctx.drawImage(snap, crop[0], crop[1], crop[2], crop[3], 0, 0, view.width, view.height);
-    ctx.filter = "none";
     ctx.restore();
-    if (sharpen && fps && fps < 18 && now - zoomT > 3000){ sharpOK = false; }   // 보정 때문에 느려지면 끔
     const fresh = now - lastSeen < 2000;
     ctx.globalAlpha = fresh ? 1 : 0;
     drawGuides(); ctx.globalAlpha = 1;
@@ -971,7 +992,7 @@ function render(now){
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
-    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight}${hwZoom > 1 ? ` (카메라 확대 ${hwZoom.toFixed(1)}배)` : ""}${zoomOn && crop ? ` · 확대 ${(video.videoWidth/crop[2]).toFixed(1)}배(화소 늘림 ${(view.width/crop[2]).toFixed(1)}배${zoomAtLimit ? ", 한도" : ""})` : ""} · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
+    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
   }
   requestAnimationFrame(render);
 }
@@ -1296,31 +1317,11 @@ document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click"
   step = b.dataset.step; mirrorG = null; marks = []; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
 }));
 $("#zoom").addEventListener("click", e => {
-  zoomOn = !zoomOn; zoomT = performance.now(); e.target.classList.toggle("on", zoomOn); showZoomCtl();
+  zoomOn = !zoomOn; e.target.classList.toggle("on", zoomOn); showZoomCtl();
   // 확대 중에는 고화질(1080p)로 받아 흐려지지 않게, 끄면 720p로 되돌려 배터리 절약. 지원 안 하는 카메라는 그대로
   const tr = video.srcObject && video.srcObject.getVideoTracks && video.srcObject.getVideoTracks()[0];
-  if (tr && tr.applyConstraints) applyCamZoom(tr, zoomOn);
+  if (tr && tr.applyConstraints) tr.applyConstraints(zoomOn ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}}).catch(() => {});
 });
-// 확대할 때: ① 카메라가 지원하는 가장 높은 해상도로 받고 ② 카메라 자체 확대(지원 기기만)를 얼굴 전체가 화면에 남는 만큼만 씀
-async function applyCamZoom(tr, on){
-  const caps = tr.getCapabilities ? tr.getCapabilities() : {};
-  try {
-    if (on){
-      const mw = caps.width && caps.width.max ? Math.min(caps.width.max, 3840) : 3840, mh = caps.height && caps.height.max ? Math.min(caps.height.max, 2160) : 2160;
-      await tr.applyConstraints({width:{ideal:mw}, height:{ideal:mh}});
-    } else await tr.applyConstraints({width:{ideal:1280}, height:{ideal:720}});
-  } catch(_){}
-  hwZoom = 1;
-  if (caps.zoom && caps.zoom.max > caps.zoom.min){
-    let z = caps.zoom.min;
-    if (on && out[234] && video.videoWidth){
-      const faceW = Math.abs(out[454][0]-out[234][0]), fit = video.videoWidth / (faceW*1.8);   // 얼굴 폭의 1.8배가 화면에 남게
-      z = Math.max(caps.zoom.min, Math.min(caps.zoom.max, caps.zoom.min*fit));
-    }
-    try { await tr.applyConstraints({advanced:[{zoom: z}]}); hwZoom = z / caps.zoom.min; } catch(_){}
-    out = {}; crop = null; prevStab = null; outHist = []; shapeTpl = {};                       // 화면 배율이 바뀌었으니 점을 새로 잡음
-  }
-}
 $("#check").addEventListener("click", () => checkBalance(false));
 const showPro = () => { $("#pro").textContent = proOn ? "정밀 도구 켬" : "정밀 도구 끔"; $("#pro").classList.toggle("on", proOn); };
 $("#pro").addEventListener("click", () => { proOn = !proOn; try { localStorage.setItem("mop_pro", proOn ? "1" : "0"); } catch(_){} showPro(); });
@@ -1328,7 +1329,7 @@ showPro();
 $("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; zoomPan = [0,0]; zoomLock = null; $("#zfix").classList.remove("on"); $("#zfix").textContent = "위치 고정"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
 // 확대 조절: 끌기 = 위치 이동, 두 손가락 벌리기/마우스 휠/＋－ = 크기, 위치 고정 = 얼굴 따라가기 멈춤
 const zoomBy = f => { zoomMul = Math.min(2.5, Math.max(.5, zoomMul*f)); };
-$("#zin").addEventListener("click", () => { if (zoomAtLimit){ flash("카메라 화질 한도까지 확대했어요 / 더 크게 보려면 휴대폰을 얼굴 가까이 대 주세요", 3000); return; } zoomBy(1.25); });
+$("#zin").addEventListener("click", () => zoomBy(1.25));
 $("#zout").addEventListener("click", () => zoomBy(1/1.25));
 $("#zfix").addEventListener("click", e => {
   if (zoomLock){ zoomLock = null; zoomPan = [0,0]; }
