@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.4</title>
+<title>Mirror on the Phone · 시제품 v2.5</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -39,8 +39,18 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #lookPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(128px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.82);border:1px solid var(--gold);border-radius:16px;padding:12px 14px;display:none;z-index:20}
 #lookPanel.show{display:block}
 /* 가로 화면(PC·태블릿): 왼쪽 옆으로 / 세로 화면(휴대폰): 맨 위로 → 얼굴 가운데를 가리지 않음 */
-@media (min-aspect-ratio:1/1) and (min-width:700px){ #lookPanel{left:16px;top:50%;transform:translateY(-50%);bottom:auto!important;width:300px} }
-@media (max-aspect-ratio:1/1){ #lookPanel{top:calc(8px + env(safe-area-inset-top));bottom:auto!important;padding:9px 12px} #lookPanel h3{font-size:15px;margin:4px 0 2px} #lookPanel #lkSay{font-size:13px;margin:0} #lookPanel #lkTip{font-size:12px;margin:2px 0 0} body.looking #hud{display:none} }
+/* 안내 상자 위치는 세 곳 중에서 사용자가 고름: 왼쪽 세로 / 아래 가로 / 오른쪽 세로 */
+#lookPanel.pos-L{left:12px;right:auto;top:50%;transform:translateY(-50%);bottom:auto!important;width:min(300px,42vw)}
+#lookPanel.pos-R{right:12px;left:auto;top:50%;transform:translateY(-50%);bottom:auto!important;width:min(300px,42vw)}
+#lookPanel.pos-B{width:min(94vw,860px)}
+#lookPanel.pos-B.show{display:grid;grid-template-columns:1fr minmax(150px,200px);column-gap:16px}
+#lookPanel.pos-B .nav{grid-column:2;grid-row:1 / span 6;align-self:center;margin:0}
+#lookPanel.pos-B > *:not(.nav){grid-column:1}
+#lookPanel .top .pos{display:flex;gap:4px;margin-left:auto}
+#lookPanel .top .pos button{padding:2px 8px;font-size:12px;border-radius:8px;min-height:0;line-height:1.4}
+#lookPanel .top .pos button.on{background:var(--gold);color:#111}
+@media (max-aspect-ratio:1/1){ #lookPanel{padding:9px 12px} #lookPanel h3{font-size:15px;margin:4px 0 2px} #lookPanel #lkSay{font-size:13px;margin:0} #lookPanel #lkTip{font-size:12px;margin:2px 0 0} }
+body.looking #hud{display:none}
 #cmp{display:none;gap:10px;margin:0 0 18px}
 #cmp.show{display:flex}
 #cmp figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -60,7 +70,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #lookList small{color:var(--dim)}
 #lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px}
 #pickClose{width:100%}
-#lookPanel .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#lookPanel .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 8px}
 #lookPanel .name{color:var(--gold);font-size:13px;letter-spacing:.04em}
 #lookPanel .count{color:var(--dim);font-size:13px}
 #lookPanel h3{margin:4px 0 2px;font-size:18px;font-weight:600}
@@ -85,7 +95,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
-<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
+<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
   <button id="look">룩 선택</button>
@@ -527,6 +537,7 @@ function showLook(){
   document.querySelectorAll("[data-step]").forEach(x => x.hidden = !!look);
   if (!look){ pnl.classList.remove("show"); document.body.classList.remove("looking"); return; }
   pnl.style.bottom = ($("#bar").offsetHeight + 8) + "px";
+  setPanelPos(panelPos);
   document.body.classList.add("looking");
   const L = LOOKS[look];
   pnl.classList.add("show");
@@ -724,6 +735,15 @@ function endLook(){
   step = "all"; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x.dataset.step === "all"));
   showLook();
 }
+// 안내 상자 위치 (기기에 기억)
+let panelPos = "L"; try { panelPos = localStorage.getItem("mop_panel") || (innerWidth > innerHeight ? "L" : "B"); } catch(_){ panelPos = innerWidth > innerHeight ? "L" : "B"; }
+function setPanelPos(v){
+  panelPos = v; const pnl = $("#lookPanel");
+  pnl.classList.remove("pos-L","pos-B","pos-R"); pnl.classList.add("pos-" + v);
+  pnl.querySelectorAll("[data-pos]").forEach(b => b.classList.toggle("on", b.dataset.pos === v));
+  try { localStorage.setItem("mop_panel", v); } catch(_){}
+}
+$("#lookPanel").addEventListener("click", e => { const b = e.target.closest("[data-pos]"); if (b){ e.stopPropagation(); setPanelPos(b.dataset.pos); } });
 function startLook(id){
   look = id; lookK = -1; $("#lookPick").classList.remove("show");
   $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
