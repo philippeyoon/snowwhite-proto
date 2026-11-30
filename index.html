@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v3.5</title>
+<title>Mirror on the Phone · 시제품 v3.8</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -25,7 +25,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #start p.ko{font-size:13px}
 #start nav.legal{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;font-size:13px}
 #start nav.legal a{color:var(--dim)}
-#msg{position:fixed;top:45%;left:0;right:0;text-align:center;font-size:20px;color:var(--gold);text-shadow:0 1px 6px #000;pointer-events:none}
+#msg{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:min(92vw,560px);background:rgba(10,10,12,.82);border:1px solid rgba(212,180,131,.6);border-radius:14px;padding:10px 16px;text-align:left;font-size:17px;line-height:1.55;color:#fff;pointer-events:none;z-index:25}
+#msg:empty{display:none}
+#msg .it{display:flex;gap:8px;align-items:baseline}
+#msg .ic{flex:none;width:1.1em;text-align:center;font-weight:700}
+#msg .ok .ic{color:#7be08a} #msg .bad .ic{color:#ff8a7a} #msg .info .ic{color:var(--gold)}
+#msg .hd{color:var(--gold);font-size:13px;margin-bottom:2px}
 #tilt{position:fixed;top:16%;left:0;right:0;text-align:center;font-size:17px;font-weight:600;color:#ffb4a8;text-shadow:0 1px 6px #000;pointer-events:none;display:none;z-index:15}
 #tilt.show{display:block}
 #done{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:50;text-align:center;padding:24px}
@@ -241,12 +246,7 @@ function process(now){
   const pitch = (P[1][1]-eyeY)/(P[152][1]-eyeY) - pitchBase;
   const st = {yaw, pitch, blink, jaw};
   lastSt = st; lastP = P;
-  // 고개 기울기: 두 눈 바깥 꼬리를 이은 선의 기울기. 3도 넘으면 경고, 2도 안으로 돌아오면 끔 (눈썹·아이라인 그릴 때만)
-  { const roll = Math.atan2(P[263][1]-P[33][1], P[263][0]-P[33][0]) * 180/Math.PI * (P[33][0] < P[263][0] ? 1 : -1);
-    const careful = (look && lookK >= 0 && ["brow","liner"].includes(LOOKS[look].steps[lookK].part)) || (!look && (step === "brow" || step === "eye"));
-    tiltOn = careful && (Math.abs(roll) > 3 || (tiltOn && Math.abs(roll) > 2));
-    const el = $("#tilt"); el.classList.toggle("show", tiltOn);
-    if (tiltOn) el.textContent = `고개가 화면 ${P[33][1] > P[263][1] ? "오른쪽" : "왼쪽"}으로 ${Math.round(Math.abs(roll))}도 기울었어요 · 똑바로 세워 주세요`; }
+
 
   if (reg) stepReg(st, P, now);
 
@@ -267,7 +267,7 @@ function process(now){
     if (qn && dmin/pxPerCm < 5) lastHandSide = (qn[0] < cx) === (P[33][0] < P[263][0]) ? "R" : "L"; // 사람 기준 오른쪽(R)/왼쪽(L)
     const cm = dmin / pxPerCm; handCm = cm;
     // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
-    if (cm < 2) { handNear = true; handFaceT = now; } else handNear = false;
+    if (cm < 2) { handNear = true; handFaceT = now; marks = []; } else handNear = false;
   }
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
   if (handOn && !wasHand && outHist.length) out = outHist[0];
@@ -536,6 +536,22 @@ function drawGuides(){
     ctx.globalAlpha = 1;
   }
   drawRefLines(S, unit);                                      // 흰 기준선은 손이 와도 계속 보임 (그리는 동안의 기준)
+  drawTilt(S, unit);
+  drawMarks(unit);
+}
+// ---- 고개 각도 표시: 얼굴이 움직이면 그때그때 지금 각도로 선을 다시 그림 (가이드도 같은 각도로 따라 기울어짐) ----
+function drawTilt(S, unit){
+  const careful = (look && lookK >= 0 && ["brow","liner"].includes(LOOKS[look].steps[lookK].part)) || (!look && (step === "brow" || step === "eye"));
+  $("#tilt").classList.remove("show");
+  if (!careful) return;
+  let a = S(33), b = S(263); if (a[0] > b[0]) [a, b] = [b, a];          // 화면 왼쪽 → 오른쪽
+  const ang = Math.atan2(b[1]-a[1], b[0]-a[0]) * 180/Math.PI;           // +면 화면 오른쪽이 아래
+  const F = faceFrame(S), c = F.w([0, -.55]), len = unit*.75, r = ang*Math.PI/180, dx = Math.cos(r)*len, dy = Math.sin(r)*len;
+  ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
+  ctx.beginPath(); ctx.moveTo(c[0]-dx, c[1]-dy); ctx.lineTo(c[0]+dx, c[1]+dy); ctx.stroke();
+  ctx.fillStyle = GOLD; ctx.font = `${Math.max(12, unit*.06)|0}px sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(`${Math.abs(ang) < .5 ? 0 : Math.round(Math.abs(ang))}°`, c[0]+dx+8, c[1]+dy);
+  ctx.restore();
 }
 // ---- 얼굴 축 좌표: 두 눈 바깥 꼬리 가운데가 원점, 그 사이 거리가 1, x는 33→263 방향, y는 아래쪽 ----
 function faceFrame(Q){
@@ -561,7 +577,21 @@ function refTargets(o, S, unit){
   });
   return null;
 }
-let refCache = null;
+let refCache = null, marks = [];
+// 꼬리 끝 바로 옆에 짧은 표시 (+2mm, 9mm 넘침, ↑2mm, ✓) — 다음에 손을 댈 때까지 남김
+function drawMarks(unit){
+  if (!marks.length || !out[33]) return;
+  const F = faceFrame(i => out[i]);
+  ctx.save(); ctx.font = `700 ${Math.max(15, unit*.075)|0}px sans-serif`; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  for (const m of marks){
+    const out2 = [m.loc[0] + Math.sign(m.loc[0])*.06, m.loc[1] - .05];   // 꼬리 끝에서 바깥쪽 위로 살짝
+    const p = toScr(F.w(out2)), tip = toScr(F.w(m.loc));
+    ctx.textAlign = p[0] < tip[0] ? "right" : "left";
+    ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.strokeText(m.text, p[0], p[1]);
+    ctx.fillStyle = m.bad ? "#ff8a7a" : "#7be08a"; ctx.fillText(m.text, p[0], p[1]);
+  }
+  ctx.restore();
+}
 function drawRefLines(S, unit){
   let o = null;
   if (look){ if (lookK < 0) return; o = LOOKS[look].steps[lookK]; }
@@ -671,7 +701,7 @@ function drawOutline(o, S, unit){
   }
 }
 function showLook(){
-  mirrorG = null;
+  mirrorG = null; marks = [];
   const pnl = $("#lookPanel");
   // 룩 모드에서는 수동 부위 버튼을 숨겨 화면을 단순하게
   document.querySelectorAll("[data-step]").forEach(x => x.hidden = !!look);
@@ -840,7 +870,14 @@ function linerText(r){
 // BAL-END
 let bal = null, flashT = 0;
 const grab = document.createElement("canvas"), gctx = grab.getContext("2d", {willReadFrequently:true});
-function flash(t, ms){ msg.textContent = t; clearTimeout(flashT); flashT = setTimeout(() => { if (!reg) msg.textContent = ""; }, ms||2500); }
+// 안내 카드: " / "로 나뉜 항목을 줄마다 아이콘과 함께 (✓ 잘 됨, ● 고칠 것, ▸ 안내)
+function flash(t, ms, head){
+  const items = String(t).split(" / ").filter(Boolean);
+  const kind = x => /좋습니다|맞아요/.test(x) ? ["ok","✓"] : /짧아요|처졌어요|넘침|더$|낮음|높음|낮아요|기울었/.test(x) ? ["bad","●"] : ["info","▸"];
+  const esc = x => x.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
+  msg.innerHTML = (head ? `<div class="hd">${esc(head)}</div>` : "") + items.map(x => { const [k, ic] = kind(x); return `<div class="it ${k}"><span class="ic">${ic}</span><span>${esc(x)}</span></div>`; }).join("");
+  clearTimeout(flashT); flashT = setTimeout(() => { if (!reg) msg.textContent = ""; }, ms||2500);
+}
 // 무엇을 볼지: 룩 진행 중이면 지금 단계 부위, 아니면 고른 부위 (전체면 눈썹+아이라인)
 function balanceKinds(){
   if (look && lookK >= 0){ const p = LOOKS[look].steps[lookK].part; return p === "brow" || p === "liner" ? [p] : []; }
@@ -859,6 +896,7 @@ function checkBalance(auto){
   const res = kinds.map(k => { const r = k === "brow" ? analyzeBrows(getL, Q, BROW_R, BROW_L) : analyzeLiner(getL, Q); return {r, ...(k === "brow" ? balanceText(r) : linerText(r))}; });
   // 목표(흰 눈금)까지 남은 거리, 방금 그린 쪽의 거울 복사
   const extra = [], mirrored = new Set();
+  marks = [];
   const curO = look && lookK >= 0 ? LOOKS[look].steps[lookK] : null;
   kinds.forEach((k, idx) => {
     const r = res[idx].r, o = curO && curO.part === k ? curO : {part:k, ...DEF[k]};
@@ -870,6 +908,10 @@ function checkBalance(auto){
       if (more >= 1) parts.push(`${Math.round(more)}mm 더`); else if (more <= -1) parts.push(`${Math.round(-more)}mm 넘침`);
       if (Math.abs(low) >= 1.5) parts.push(`${Math.round(Math.abs(low))}mm ${low > 0 ? "낮음" : "높음"}`);
       if (parts.length) extra.push(`${nm} 꼬리: ${parts.join(", ")}`);
+      const short = [];
+      if (more >= 1) short.push(`+${Math.round(more)}mm`); else if (more <= -1) short.push(`${Math.round(-more)}mm 넘침`);
+      if (Math.abs(low) >= 1.5) short.push(`${low > 0 ? "↑" : "↓"}${Math.round(Math.abs(low))}mm`);
+      marks.push({loc: q, text: short.length ? short.join(" ") : "✓", bad: short.length > 0});
     }
     const src = lastHandSide, d = src && r[src];
     if (d && d.pts && d.pts.length >= 3){
@@ -882,7 +924,7 @@ function checkBalance(auto){
   // 한쪽만 그린 상태(반대쪽은 아직)면 '잘 안 보입니다' 대신 거울 복사 안내만
   const text = [...res.filter((x,i) => x.r.ok || !mirrored.has(kinds[i])).map(x => x.text), ...extra].join(" / ");
   bal = {list: res, until: performance.now() + 6000};
-  flash((auto ? "균형 확인: " : "") + text, 6000); speak(text);
+  flash(text, 6000, auto ? "균형 확인" : null); speak(text.replace(/ \/ /g, ". "));
   return true;
 }
 // 자동 균형 확인: 눈썹·아이라인 단계에서 손을 얼굴에서 뗀 뒤 0.8초 지나면 한 번 (정면일 때)
@@ -1043,7 +1085,7 @@ $("#lkNext").addEventListener("click", () => {
 $("#reg").addEventListener("click", () => { keys = []; ref = null; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
 document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
   if (look) endLook();
-  step = b.dataset.step; mirrorG = null; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
+  step = b.dataset.step; mirrorG = null; marks = []; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
 }));
 $("#zoom").addEventListener("click", e => {
   zoomOn = !zoomOn; e.target.classList.toggle("on", zoomOn); showZoomCtl();
