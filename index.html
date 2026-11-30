@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.1</title>
+<title>Mirror on the Phone · 시제품 v4.4</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -31,8 +31,6 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #msg .ic{flex:none;width:1.1em;text-align:center;font-weight:700}
 #msg .ok .ic{color:#7be08a} #msg .bad .ic{color:#ff8a7a} #msg .info .ic{color:var(--gold)}
 #msg .hd{color:var(--gold);font-size:13px;margin-bottom:2px}
-#tilt{position:fixed;top:16%;left:0;right:0;text-align:center;font-size:17px;font-weight:600;color:#ffb4a8;text-shadow:0 1px 6px #000;pointer-events:none;display:none;z-index:15}
-#tilt.show{display:block}
 #done{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:50;text-align:center;padding:24px}
 #done.show{display:flex;animation:fadeIn .3s ease}
 #done .ring{width:96px;height:96px;border-radius:50%;border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:52px;color:var(--gold);margin-bottom:22px;animation:pop .45s ease}
@@ -67,6 +65,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #lookPanel .top .pos button.on{background:var(--gold);color:#111}
 @media (max-aspect-ratio:1/1){ #lookPanel{padding:9px 12px} #lookPanel h3{font-size:15px;margin:4px 0 2px} #lookPanel #lkSay{font-size:13px;margin:0} #lookPanel #lkTip{font-size:12px;margin:2px 0 0} }
 body.looking #hud{display:none}
+body:not(.debug) #hud{display:none}
 #cmp{display:none;gap:10px;margin:0 0 18px}
 #cmp.show{display:flex}
 #cmp figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -119,7 +118,7 @@ body.looking #hud{display:none}
 <div id="stage"><canvas id="view"></canvas></div>
 <canvas id="mini"></canvas>
 <div id="hud"></div>
-<div id="msg"></div><div id="tilt"></div>
+<div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
 <div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
@@ -127,6 +126,7 @@ body.looking #hud{display:none}
   <button id="reg">자동 얼굴 등록</button>
   <button id="look">룩 선택</button>
   <button id="check">균형 확인</button>
+  <button id="pro">정밀 도구 켬</button>
   <button id="voice" aria-pressed="false">음성 끔</button>
   <button data-step="all" class="on">전체</button>
   <button data-step="brow">눈썹</button>
@@ -157,6 +157,8 @@ const $ = s => document.querySelector(s);
 const view = $("#view"); let ctx = view.getContext("2d"); // 미리보기 그릴 때 잠시 다른 캔버스로 바꿔 씀
 const mini = $("#mini"), mctx = mini.getContext("2d");
 const video = $("#cam"), hud = $("#hud"), msg = $("#msg");
+const DEBUG = /[?&]debug=1/.test(location.search);   // 개발용 상태 표시(왼쪽 위)는 주소 끝에 &debug=1 을 붙일 때만
+if (DEBUG) document.body.classList.add("debug");
 
 // 얼굴 특징점 번호 (MediaPipe Face Mesh)
 const LIPS = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
@@ -171,7 +173,6 @@ const EYE_SET = new Set([...LID_R,...LID_L,...BROW_R,...BROW_L,...BROW_R_LO,...B
 
 let face, hands, step = "all", zoomOn = false, zoomSide = "L";
 let zoomMul = 1, zoomPan = [0,0], zoomLock = null, dragged = false; // 확대 배율, 끌어서 옮긴 정도, 고정한 위치
-let ref = null;            // 등록된 정면 얼굴 지도 (정규화 좌표)
 let keys = [];             // 각도·표정별 얼굴 지도 {name, yaw, pitch, pts, eyesClosed, mouthOpen}
 let reg = null;            // 진행 중인 자동 등록 상태
 let pitchBase = 0, jaw = 0, usedKey = "-", lastSt = {yaw:0, pitch:0};
@@ -185,8 +186,8 @@ const REG_STAGES = [
   {name:"입 벌리기", say:"정면을 보고 입을 살짝 벌리세요",   ok:s => s.jaw>.25 && s.blink<.3 && Math.abs(s.yaw)<.08}
 ];
 let out = {};              // 화면에 그리는 최종 점 (영상 픽셀 좌표)
-let lastSeen = 0, mode = "-", handBoxes = [], blink = 0;
-let lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
+let lastSeen = 0, mode = "-", blink = 0;
+let procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
 
 async function loadModels(){
   const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
@@ -210,25 +211,42 @@ function fitSim(src, dst){
   return p => [c*p[0]-s*p[1] + nx-(c*mx-s*my), s*p[0]+c*p[1] + ny-(s*mx+c*my)];
 }
 // 두 눈 바깥 꼬리 기준 정규화 좌표
-function toCanon(P){
-  const a=P[33], b=P[263], cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2;
-  const ang=Math.atan2(b[1]-a[1], b[0]-a[0]), d=Math.hypot(b[0]-a[0], b[1]-a[1]);
-  const co=Math.cos(-ang), si=Math.sin(-ang);
-  return P.map(p => { const x=p[0]-cx, y=p[1]-cy; return [(x*co-y*si)/d, (x*si+y*co)/d]; });
-}
-const inBoxes = p => handBoxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
+function toCanon(P){ const F = faceFrame(i => P[i]); return P.map(F.loc); }
+const inBoxes = p => HS.boxes.some(b => p[0]>b[0] && p[0]<b[2] && p[1]>b[1] && p[1]<b[3]);
 // 맞춤 기준점은 손 근처도 피함 (손이 가리면 근처 점까지 같이 찌그러지기 때문)
-const inBoxesWide = p => handBoxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
-let stroke = null, handTips = [], tiltOn = false, lastP = null, lastHandSide = null, handPts = [], handNear = false, handCm = Infinity, handHold = 0, handFaceT = -1e9, prevStab = null, wasHand = false, outHist = [], shapeTpl = {};
+const inBoxesWide = p => HS.boxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]-b[1])*.35; return p[0]>b[0]-mx && p[0]<b[2]+mx && p[1]>b[1]-my && p[1]<b[3]+my; });
+// 손 상태 HS (한곳에서만 계산하고 모두 여기서 읽음)
+//  pts/tips/boxes: 이번 프레임 손 점·손끝·상자 (영상 좌표)
+//  present: 화면에 손이 있음(사라진 뒤 0.4초까지) → 손 근처 점은 저장된 얼굴 지도로 보정
+//  near: 손이 얼굴에서 2cm 안 → 모양·색 숨김, 획 세기 / nearT: 마지막으로 가까웠던 시각
+//  cm: 얼굴까지 거리 / side: 방금 그린 쪽(R·L) / stroke: 지금 그리는 중인 획
+const HS = {pts:[], tips:[], boxes:[], seenT:-1e9, present:false, wasPresent:false, near:false, nearT:-1e9, cm:Infinity, side:null, stroke:null};
+let lastP = null, prevStab = null, outHist = [], shapeTpl = {};
 
+// ---- mm 자 맞추기: 성인의 검은 눈동자 지름은 사람마다 거의 같음(약 11.7mm) → 이것을 자로 써서 눈꼬리 간격(mm)을 사람마다 계산 ----
+const IRIS_MM = 11.7, scaleSamples = [];
+let scaleSrc = "기본값";
+function calibrateScale(P, st){
+  if (!P[477] || Math.abs(st.yaw) > .06 || st.blink > .3) return;          // 정면·눈 뜬 상태에서만
+  const d = Math.hypot(P[263][0]-P[33][0], P[263][1]-P[33][1]); if (!d) return;
+  const e = [(P[263][0]-P[33][0])/d, (P[263][1]-P[33][1])/d];
+  const across = (a, b) => Math.abs((P[a][0]-P[b][0])*e[0] + (P[a][1]-P[b][1])*e[1]);   // 눈꼬리 방향(가로)으로 잰 지름
+  const iris = (Math.max(across(469,471), across(470,472)) + Math.max(across(474,476), across(475,477))) / 2;
+  if (iris < 4) return;
+  const mm = d / iris * IRIS_MM;
+  if (mm < 70 || mm > 115) return;                                          // 말이 안 되는 값은 버림
+  scaleSamples.push(mm); if (scaleSamples.length > 60) scaleSamples.shift();
+  if (scaleSamples.length >= 15){ const s = scaleSamples.slice().sort((a,b) => a-b); MM_PER_D = s[s.length>>1]; scaleSrc = "홍채"; }  // 가운데 값 (튀는 값에 강함)
+}
 function process(now){
   const vw=video.videoWidth, vh=video.videoHeight;
   const fr = face.detectForVideo(small, now);   // 인식은 작은 화면(640px)으로 → 빠름
-  { // 작은 화면이라 매 프레임 손 인식 (예전엔 2프레임마다)
+  // 손 인식: 손이 최근 1초 안에 보였으면 매 프레임, 아니면 3프레임마다 (휴대폰 속도·배터리 절약)
+  if (now - HS.seenT < 1000 || frame % 3 === 0){
     const hr = hands.detectForVideo(small, now);
-    handPts = (hr.landmarks||[]).flatMap(L => L.map(p => [p.x*vw, p.y*vh]));
-    handTips = (hr.landmarks||[]).map(L => { const a = L[4] || L[0], b = L[8] || L[L.length-1]; return [(a.x+b.x)/2*vw, (a.y+b.y)/2*vh]; });   // 엄지·검지 끝 가운데 = 붓 잡은 곳
-    handBoxes = (hr.landmarks||[]).map(L => {
+    HS.pts = (hr.landmarks||[]).flatMap(L => L.map(p => [p.x*vw, p.y*vh]));
+    HS.tips = (hr.landmarks||[]).map(L => { const a = L[4] || L[0], b = L[8] || L[L.length-1]; return [(a.x+b.x)/2*vw, (a.y+b.y)/2*vh]; });   // 엄지·검지 끝 가운데 = 붓 잡은 곳
+    HS.boxes = (hr.landmarks||[]).map(L => {
       let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
       for (const p of L){ const x=p.x*vw, y=p.y*vh; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
       const px=(x1-x0)*.2, py=(y1-y0)*.2; return [x0-px, y0-py, x1+px, y1+py];
@@ -249,6 +267,7 @@ function process(now){
   const pitch = (P[1][1]-eyeY)/(P[152][1]-eyeY) - pitchBase;
   const st = {yaw, pitch, blink, jaw};
   lastSt = st; lastP = P;
+  calibrateScale(P, st);
 
 
   if (reg) stepReg(st, P, now);
@@ -258,42 +277,41 @@ function process(now){
   const nearest = poseKeys.length ? poseKeys.reduce((a,k) => Math.hypot(k.yaw-yaw,k.pitch-pitch) < Math.hypot(a.yaw-yaw,a.pitch-pitch) ? k : a) : null;
   const closedKey = keys.find(k => k.eyesClosed), openKey = keys.find(k => k.mouthOpen);
   // 손이 화면에 있으면(사라진 뒤 0.4초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
-  if (handBoxes.length) handHold = now;
-  const handOn = now - handHold < 400;
+  if (HS.boxes.length) HS.seenT = now;
+  HS.present = now - HS.seenT < 400; const handOn = HS.present;
   // 손이 얼굴 위에 있으면 안내선을 숨김 (그리는 동안은 깨끗한 거울, 손을 떼면 다시 나타남)
-  { // 손가락·손의 점 중 얼굴(타원)에 가장 가까운 점까지의 거리를 cm로 환산 (양 볼 사이 폭 ≈ 14cm 기준, 대략값)
+  { // 손가락·손의 점 중 얼굴(타원)에 가장 가까운 점까지의 거리를 cm로 환산 (홍채로 맞춘 mm 자 기준)
     const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]);
-    const a = (fx1-fx0)/2, b = (P[152][1]-P[10][1])/2, cx = (fx0+fx1)/2, cy = (P[10][1]+P[152][1])/2, pxPerCm = (fx1-fx0)/14;
+    const a = (fx1-fx0)/2, b = (P[152][1]-P[10][1])/2, cx = (fx0+fx1)/2, cy = (P[10][1]+P[152][1])/2;
+    const pxPerCm = Math.hypot(P[263][0]-P[33][0], P[263][1]-P[33][1]) / MM_PER_D * 10;   // mm 자와 같은 기준
     let dmin = Infinity;
-    let qn = null;
-    for (const q of handPts){ const dx = q[0]-cx, dy = q[1]-cy, r = Math.hypot(dx/a, dy/b), dd = r <= 1 ? 0 : (1-1/r)*Math.hypot(dx,dy); if (dd < dmin || (dd === dmin && qn && Math.abs(dx) < Math.abs(qn[0]-cx))){ dmin = dd; qn = q; } }
-    // 어느 쪽을 그렸는지는 아래 '획 세기'에서 그리는 동안의 투표로만 정함 (손을 빼는 동안 반대쪽으로 바뀌지 않게)
-    const cm = dmin / pxPerCm; handCm = cm;
+    for (const q of HS.pts){ const dx = q[0]-cx, dy = q[1]-cy, r = Math.hypot(dx/a, dy/b); dmin = Math.min(dmin, r <= 1 ? 0 : (1-1/r)*Math.hypot(dx,dy)); }
+    const cm = dmin / pxPerCm; HS.cm = cm;   // 어느 쪽을 그렸는지는 아래 '획 세기'의 투표로만 정함
     // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
-    if (cm < 2) { handNear = true; handFaceT = now; marks = []; } else handNear = false;
+    if (cm < 2) { HS.near = true; HS.nearT = now; marks = []; } else HS.near = false;
     // 한 번 그리기(획) 세기: 손이 0.4초 이상 얼굴에 있다가 0.5초 넘게 떨어져야 1회 (손 인식이 잠깐 끊겨도 같은 획으로)
     //  · 어느 쪽인지는 그리는 동안 매 프레임 붓 잡은 곳(엄지·검지 끝)이 얼굴 가운데선(코끝)의 어느 쪽인지 투표해서 많은 쪽
-    if (handNear){
-      if (!stroke) stroke = {t0: now, away: null, v: {R:0, L:0}};
-      stroke.away = null;
-      if (handTips.length){
-        const tip = handTips.reduce((a,q) => Math.hypot(q[0]-cx, q[1]-cy) < Math.hypot(a[0]-cx, a[1]-cy) ? q : a);
-        stroke.v[(tip[0] < P[1][0]) === (P[33][0] < P[263][0]) ? "R" : "L"]++;   // 영상에서 사람 오른쪽 = 33번 쪽
+    if (HS.near){
+      if (!HS.stroke) HS.stroke = {t0: now, away: null, v: {R:0, L:0}};
+      HS.stroke.away = null;
+      if (HS.tips.length){
+        const tip = HS.tips.reduce((a,q) => Math.hypot(q[0]-cx, q[1]-cy) < Math.hypot(a[0]-cx, a[1]-cy) ? q : a);
+        HS.stroke.v[(tip[0] < P[1][0]) === (P[33][0] < P[263][0]) ? "R" : "L"]++;   // 영상에서 사람 오른쪽 = 33번 쪽
       }
-    } else if (stroke){
-      if (stroke.away === null) stroke.away = now;
-      else if (now - stroke.away > 500){
-        if (stroke.away - stroke.t0 >= 400 && stroke.v.R + stroke.v.L > 0){
-          const sd = stroke.v.R >= stroke.v.L ? "R" : "L";
-          lastHandSide = sd; onStroke(sd);
+    } else if (HS.stroke){
+      if (HS.stroke.away === null) HS.stroke.away = now;
+      else if (now - HS.stroke.away > 500){
+        if (HS.stroke.away - HS.stroke.t0 >= 400 && HS.stroke.v.R + HS.stroke.v.L > 0){
+          const sd = HS.stroke.v.R >= HS.stroke.v.L ? "R" : "L";
+          HS.side = sd; onStroke(sd);
         }
-        stroke = null;
+        HS.stroke = null;
       }
     }
   }
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
-  if (handOn && !wasHand && outHist.length) out = outHist[0];
-  wasHand = handOn;
+  if (handOn && !HS.wasPresent && outHist.length) out = outHist[0];
+  HS.wasPresent = handOn;
   const vis = STABLE.filter(i => !inBoxesWide(P[i]));
   const fitter = key => {
     if (!key || vis.length < 5) return null;
@@ -387,7 +405,6 @@ function stepReg(st, P, now){
     if (reg.frames.length >= 4){
       const m = a => a.reduce((s,v)=>s+v,0)/a.length;
       keys.push({name:S.name, yaw:m(reg.y), pitch:m(reg.p), pts:avg(reg.frames), eyesClosed:S.name==="눈 감기", mouthOpen:S.name==="입 벌리기"});
-      if (S.name === "정면") ref = keys[keys.length-1].pts;
     } else reg.skipped.push(S.name);
     reg.k++; reg.frames = []; reg.y = []; reg.p = []; reg.t0 = now;
     if (reg.k >= REG_STAGES.length){
@@ -552,7 +569,7 @@ function drawGuides(){
   const S = i => toScr(out[i]);
   const unit = Math.hypot(S(263)[0]-S(33)[0], S(263)[1]-S(33)[1]);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
-  const hideFor = performance.now() - handFaceT;
+  const hideFor = performance.now() - HS.nearT;
   if (hideFor >= 250){                                        // 손이 얼굴 근처 → 모양·색 숨김 (손을 떼면 0.25초 뒤 다시 표시)
     ctx.globalAlpha = Math.min(1, (hideFor-250)/150);
     drawShapes(S, unit);
@@ -565,8 +582,7 @@ function drawGuides(){
 // ---- 고개 각도 표시: 얼굴이 움직이면 그때그때 지금 각도로 선을 다시 그림 (가이드도 같은 각도로 따라 기울어짐) ----
 function drawTilt(S, unit){
   const careful = (look && lookK >= 0 && ["brow","liner"].includes(LOOKS[look].steps[lookK].part)) || (!look && (step === "brow" || step === "eye"));
-  $("#tilt").classList.remove("show");
-  if (!careful) return;
+  if (!careful || !proOn) return;
   let a = S(33), b = S(263); if (a[0] > b[0]) [a, b] = [b, a];          // 화면 왼쪽 → 오른쪽
   const ang = Math.atan2(b[1]-a[1], b[0]-a[0]) * 180/Math.PI;           // +면 화면 오른쪽이 아래
   const F = faceFrame(S), c = F.w([0, -.55]), len = unit*.75, r = ang*Math.PI/180, dx = Math.cos(r)*len, dy = Math.sin(r)*len;
@@ -600,10 +616,12 @@ function refTargets(o, S, unit){
   });
   return null;
 }
-let refCache = null, marks = [];
+let refCache = null, refHist = [], marks = [];
+// 정밀 도구(흰 기준선·3점·각도선·거울 점선·꼬리 표시): 눈썹·아이라인 단계에서만 나오고, 버튼으로 끌 수 있음 (기기에 기억)
+let proOn = true; try { proOn = localStorage.getItem("mop_pro") !== "0"; } catch(_){}
 // 꼬리 끝 바로 옆에 짧은 표시 (+2mm, 9mm 넘침, ↑2mm, ✓) — 다음에 손을 댈 때까지 남김
 function drawMarks(unit){
-  if (!marks.length || !out[33]) return;
+  if (!proOn || !marks.length || !out[33]) return;
   const F = faceFrame(i => out[i]);
   ctx.save(); ctx.font = `700 ${Math.max(15, unit*.075)|0}px sans-serif`; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   for (const m of marks){
@@ -616,6 +634,7 @@ function drawMarks(unit){
   ctx.restore();
 }
 function drawRefLines(S, unit){
+  if (!proOn) return;
   let o = null;
   if (look){ if (lookK < 0) return; o = LOOKS[look].steps[lookK]; }
   else if (step === "brow") o = {part:"brow", ...DEF.brow};
@@ -625,8 +644,9 @@ function drawRefLines(S, unit){
   // 손이 얼굴 가까이 있거나 눈을 감으면 점들이 흔들리므로, 직전에 잡은 목표(얼굴 축 좌표)를 그대로 씀
   let ST = symTarget(o, S); if (!ST) return;
   const key = o.part + ":" + (look ? look + lookK : step);
-  if (handNear || blink > .3){ if (refCache && refCache.key === key){ ST.X = refCache.X; ST.Y = refCache.Y; } }
-  else refCache = {key, X: ST.X, Y: ST.Y};
+  // 기억해 두는 값은 몇 프레임 전 것: 손이 들어온 첫 순간(손 인식 전)에 찌그러진 값이 기억되지 않게
+  if (HS.near || blink > .3){ if (refCache && refCache.key === key){ ST.X = refCache.X; ST.Y = refCache.Y; } }
+  else { refHist.push({key, X: ST.X, Y: ST.Y}); if (refHist.length > 5) refHist.shift(); refCache = refHist[0]; }
   const F = ST.F, n = F.n, tgt = [-1, 1].map(sg => F.w([sg*ST.X, ST.Y]));
   const tick = unit*.07;
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.5; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
@@ -640,11 +660,11 @@ function drawRefLines(S, unit){
 }
 // ---- 눈썹 3점 잡기: 콧볼에서 ① 위로 곧게(앞머리) ② 눈동자 바깥쪽을 지나(눈썹산) ③ 눈꼬리를 지나(꼬리) ----
 const IRIS = [468,469,470,471,472,473,474,475,476,477];
-let browMapCache = null, irisF = {R:.65, L:.65};   // 눈동자 바깥쪽 끝: 눈 안쪽→바깥 꼬리 사이 비율 (정면을 볼 때 천천히 맞춤)
+let browMapHist = [], browMapCache = null, irisF = {R:.65, L:.65};   // 눈동자 바깥쪽 끝: 눈 안쪽→바깥 꼬리 사이 비율 (정면을 볼 때 천천히 맞춤)
 function drawBrowMap(S, unit){
   if (!out[129] || !out[468]) return;
   const F = faceFrame(S);
-  const steady = !handNear && blink < .3;
+  const steady = !HS.near && blink < .3;
   if (!steady && browMapCache){ drawBrowLines(browMapCache, F, unit); return; }
   const lines = [];
   for (const [outer, inner, brow, sd] of [[33,133,BROW_R,"R"],[263,362,BROW_L,"L"]]){
@@ -666,7 +686,7 @@ function drawBrowMap(S, unit){
       lines.push([at(eyeC[1]-.02), at(browY-.07), at(browY)]);   // 얼굴 축 좌표로 저장 → 얼굴이 움직여도 그 자리에 붙음
     }
   }
-  browMapCache = lines;
+  browMapHist.push(lines); if (browMapHist.length > 5) browMapHist.shift(); browMapCache = browMapHist[0];   // 몇 프레임 전 값을 기억
   drawBrowLines(lines, F, unit);
 }
 function drawBrowLines(lines, F, unit){
@@ -815,7 +835,9 @@ function render(now){
     const sw = Math.min(640, vw0), sh = Math.round(sw*vh0/vw0);
     if (small.width !== sw || small.height !== sh){ small.width = sw; small.height = sh; }
     smctx.drawImage(snap, 0, 0, sw, sh);
+    const t0 = performance.now();
     try { process(now); } catch(e){ mode = "오류: " + e.message; }
+    procMs = procMs*.9 + (performance.now()-t0)*.1;   // 인식 처리 시간 (개발용 표시)
     frame++;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
     const W = Math.round(innerWidth*dpr), H = Math.round(innerHeight*dpr);
@@ -832,13 +854,13 @@ function render(now){
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
-    hud.innerHTML = `<b>${fps}</b> fps · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${handBoxes.length}개${handBoxes.length ? ` (얼굴까지 ${handCm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b>`;
+    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight} · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
   }
   requestAnimationFrame(render);
 }
 // ---- 균형 점검: 실제 화면 색으로 그려진 눈썹 꼬리를 찾아 양쪽 비교 ('균형 확인' 누를 때만) ----
 // BAL-START
-const MM_PER_D = 90; // 두 눈 바깥 꼬리 사이 거리를 약 90mm로 보고 mm 환산 (근사값)
+let MM_PER_D = 90;   // 두 눈 바깥 꼬리 사이 거리(mm). 처음엔 90mm로 두고, 검은 눈동자(홍채) 지름으로 사람마다 다시 맞춤 (아래 calibrateScale)
 function analyzeBrows(getL, Q, BR, BL){
   // getL(x,y): 영상 좌표의 밝기(0~255), Q(i): 점 번호 → 영상 좌표, BR/BL: [바깥 … 안쪽] 눈썹 점 번호
   const a = Q(33), b = Q(263), d = Math.hypot(b[0]-a[0], b[1]-a[1]);
@@ -982,7 +1004,7 @@ function checkBalance(auto){
       if (Math.abs(low) >= 1.5) short.push(`${low > 0 ? "↑" : "↓"}${Math.round(Math.abs(low))}mm`);
       marks.push({loc: q, text: short.length ? short.join(" ") : "✓", bad: short.length > 0});
     }
-    const src = lastHandSide, d = src && r[src];
+    const src = HS.side, d = src && r[src];
     if (d && d.pts && d.pts.length >= 3){
       const F = faceFrame(Q);
       mirrorG = {kind:k, loc: d.pts.map(p => { const q = F.loc(p); return [-q[0], q[1]]; })};
@@ -999,7 +1021,7 @@ function checkBalance(auto){
 // 자동 균형 확인: 눈썹·아이라인 단계에서 손을 얼굴에서 뗀 뒤 0.8초 지나면 한 번 (정면일 때)
 let autoArm = false, awayT = 0;
 function autoBalance(now){
-  if (handNear || stroke){ autoArm = true; awayT = now; return; }   // 획이 끝난(손 뗀 지 0.5초) 뒤
+  if (HS.near || HS.stroke){ autoArm = true; awayT = now; return; }   // 획이 끝난(손 뗀 지 0.5초) 뒤
   if (!autoArm || !look || lookK < 0 || now - awayT < 300) return;
   if (checkBalance(true)) autoArm = false;                    // 정면이 아니면 정면 볼 때까지 기다렸다가 실행
 }
@@ -1151,7 +1173,7 @@ $("#lkNext").addEventListener("click", () => {
   lastLook = look;
   endLook();
 });
-$("#reg").addEventListener("click", () => { keys = []; ref = null; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
+$("#reg").addEventListener("click", () => { keys = []; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
 document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
   if (look) endLook();
   step = b.dataset.step; mirrorG = null; marks = []; document.querySelectorAll("[data-step]").forEach(x => x.classList.toggle("on", x === b));
@@ -1163,6 +1185,9 @@ $("#zoom").addEventListener("click", e => {
   if (tr && tr.applyConstraints) tr.applyConstraints(zoomOn ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}}).catch(() => {});
 });
 $("#check").addEventListener("click", () => checkBalance(false));
+const showPro = () => { $("#pro").textContent = proOn ? "정밀 도구 켬" : "정밀 도구 끔"; $("#pro").classList.toggle("on", proOn); };
+$("#pro").addEventListener("click", () => { proOn = !proOn; try { localStorage.setItem("mop_pro", proOn ? "1" : "0"); } catch(_){} showPro(); });
+showPro();
 $("#side").addEventListener("click", e => { zoomSide = zoomSide === "L" ? "R" : "L"; zoomPan = [0,0]; zoomLock = null; $("#zfix").classList.remove("on"); $("#zfix").textContent = "위치 고정"; e.target.textContent = "확대: 화면 " + (zoomSide === "L" ? "왼쪽" : "오른쪽"); });
 // 확대 조절: 끌기 = 위치 이동, 두 손가락 벌리기/마우스 휠/＋－ = 크기, 위치 고정 = 얼굴 따라가기 멈춤
 const zoomBy = f => { zoomMul = Math.min(2.5, Math.max(.5, zoomMul*f)); };
@@ -1187,7 +1212,7 @@ stageEl.addEventListener("pointermove", e => {
 const ptrUp = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0; if (ptrs.size === 1){ const v = [...ptrs.values()][0]; drag0 = [v[0], v[1], zoomPan[0], zoomPan[1]]; } };
 stageEl.addEventListener("pointerup", ptrUp); stageEl.addEventListener("pointercancel", ptrUp);
 stageEl.addEventListener("wheel", e => { if (!zoomOn) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY*.0015)); }, {passive:false});
-const showZoomCtl = () => ["#zin","#zout","#zfix"].forEach(q => $(q).hidden = !zoomOn);
+const showZoomCtl = () => ["#side","#zin","#zout","#zfix"].forEach(q => $(q).hidden = !zoomOn);
 showZoomCtl();
 }
 </script>
