@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v2.5</title>
+<title>Mirror on the Phone · 시제품 v2.6</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -231,7 +231,7 @@ function process(now){
   if (handBoxes.length) handHold = now;
   const handOn = now - handHold < 400;
   // 손이 얼굴 위에 있으면 안내선을 숨김 (그리는 동안은 깨끗한 거울, 손을 떼면 다시 나타남)
-  { const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]), mx = (fx1-fx0)*.35, my = (P[152][1]-P[10][1])*.25;
+  { const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]), mx = (fx1-fx0)*.12, my = (P[152][1]-P[10][1])*.08; // 얼굴 바로 근처만 (손을 조금만 떼도 다시 보이게)
     if (handBoxes.some(b => b[2] > fx0-mx && b[0] < fx1+mx && b[3] > P[10][1]-my && b[1] < P[152][1]+my)) handFaceT = now; } // 얼굴 주변 넓게
   // 손 인식은 2프레임마다라서, 손이 처음 잡힌 순간엔 이미 1~2프레임 찌그러진 선이 섞였을 수 있음 → 손 오기 전 선으로 되돌림
   if (handOn && !wasHand && outHist.length) out = outHist[0];
@@ -491,8 +491,8 @@ function drawPart(o, S, unit, active){
 function drawGuides(){
   if (!out[33]) return;
   const hideFor = performance.now() - handFaceT;
-  if (hideFor < 700) return;                                  // 손이 얼굴 근처 → 숨김
-  ctx.globalAlpha = Math.min(1, (hideFor-700)/300);           // 손을 뗀 뒤 0.3초 동안 서서히 나타남
+  if (hideFor < 250) return;                                  // 손이 얼굴 근처 → 숨김 (손을 떼면 0.25초 뒤 다시 표시)
+  ctx.globalAlpha = Math.min(1, (hideFor-250)/150);           // 손을 뗀 뒤 0.3초 동안 서서히 나타남
   const S = i => toScr(out[i]);
   const unit = Math.hypot(S(263)[0]-S(33)[0], S(263)[1]-S(33)[1]);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
