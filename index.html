@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.6</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.7</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -207,6 +207,7 @@ let procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.
 
 let delegateUsed = "GPU", modelSwitching = false, modelsReadyT = 0, switchTried = false, faceHits = 0;
 const FORCE_CPU = /[?&]cpu=1/.test(location.search);   // 진단용: 주소 끝에 &cpu=1 을 붙이면 처음부터 CPU 방식
+const FORCE_GPU = /[?&]gpu=1/.test(location.search);   // 진단용: &gpu=1 이면 휴대폰에서도 GPU 방식
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 async function loadModels(pref){
   const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
@@ -215,7 +216,8 @@ async function loadModels(pref){
   const faceUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
   const handUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
   const fOpt = {numFaces:1, outputFaceBlendshapes:true}, hOpt = {numHands:2};
-  const want = pref || (FORCE_CPU ? "CPU" : "GPU");
+  // 휴대폰은 처음부터 CPU 방식 (12/2 갤럭시 시험: GPU 방식은 얼굴을 못 찾고 CPU 방식만 정상)
+  const want = pref || (FORCE_CPU ? "CPU" : FORCE_GPU ? "GPU" : IS_MOBILE ? "CPU" : "GPU");
   try { face = await mk(vision.FaceLandmarker, faceUrl, fOpt, want); hands = await mk(vision.HandLandmarker, handUrl, hOpt, want); delegateUsed = want; }
   catch(e){ face = await mk(vision.FaceLandmarker, faceUrl, fOpt, "CPU"); hands = await mk(vision.HandLandmarker, handUrl, hOpt, "CPU"); delegateUsed = "CPU"; }
   modelsReadyT = performance.now();
