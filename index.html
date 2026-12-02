@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.5</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.6</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -205,7 +205,8 @@ let out = {};              // 화면에 그리는 최종 점 (영상 픽셀 좌�
 let lastSeen = 0, mode = "-", blink = 0;
 let procMs = 0, lastVW = 0, crop = null, frame = 0, fps = 0, fpsT = performance.now(), fpsN = 0;
 
-let delegateUsed = "GPU", modelSwitching = false, modelsReadyT = 0;
+let delegateUsed = "GPU", modelSwitching = false, modelsReadyT = 0, switchTried = false, faceHits = 0;
+const FORCE_CPU = /[?&]cpu=1/.test(location.search);   // 진단용: 주소 끝에 &cpu=1 을 붙이면 처음부터 CPU 방식
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 async function loadModels(pref){
   const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
@@ -214,16 +215,16 @@ async function loadModels(pref){
   const faceUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
   const handUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
   const fOpt = {numFaces:1, outputFaceBlendshapes:true}, hOpt = {numHands:2};
-  const want = pref || "GPU";
+  const want = pref || (FORCE_CPU ? "CPU" : "GPU");
   try { face = await mk(vision.FaceLandmarker, faceUrl, fOpt, want); hands = await mk(vision.HandLandmarker, handUrl, hOpt, want); delegateUsed = want; }
   catch(e){ face = await mk(vision.FaceLandmarker, faceUrl, fOpt, "CPU"); hands = await mk(vision.HandLandmarker, handUrl, hOpt, "CPU"); delegateUsed = "CPU"; }
   modelsReadyT = performance.now();
 }
 // 휴대폰 등에서 GPU 인식이 오류 없이 '얼굴 0개'만 내는 경우가 있어, 5초간 얼굴을 못 찾으면 CPU 방식으로 한 번 바꿔 다시 시도
 function checkDelegate(now){
-  if (modelSwitching || delegateUsed !== "GPU" || !modelsReadyT) return;
+  if (switchTried || modelSwitching || delegateUsed !== "GPU" || !modelsReadyT) return;
   if (performance.now() - modelsReadyT < 6000 || now - lastSeen < 5000 || lastSeen > modelsReadyT) return;
-  modelSwitching = true; msg.textContent = "얼굴 인식 방식을 바꾸는 중… 잠시만요";
+  switchTried = true; modelSwitching = true; msg.textContent = "얼굴 인식 방식을 바꾸는 중… 잠시만요";
   try { face && face.close && face.close(); hands && hands.close && hands.close(); } catch(_){}
   loadModels("CPU").then(() => { modelSwitching = false; msg.textContent = ""; }).catch(e => { modelSwitching = false; msg.textContent = "인식 모델을 다시 불러오지 못했어요. 새로고침해 주세요"; });
 }
@@ -282,7 +283,7 @@ function process(now){
   }
   const L = fr.faceLandmarks && fr.faceLandmarks[0];
   if (!L){ mode = now-lastSeen < 2000 ? "정지 (얼굴 안 보임)" : "얼굴 없음"; return; }
-  lastSeen = now;
+  lastSeen = now; faceHits++;
   const P = L.map(p => [p.x*vw, p.y*vh]);
   const bs = fr.faceBlendshapes && fr.faceBlendshapes[0] ? fr.faceBlendshapes[0].categories : [];
   const score = n => (bs.find(c => c.categoryName === n) || {score:0}).score;
@@ -1038,7 +1039,7 @@ function render(now){
     if (reg){ const S = REG_STAGES[reg.k]; msg.textContent = `${reg.k+1}/${REG_STAGES.length} ${S.say} (${reg.frames.length}/8)`; }
     drawMini();
     fpsN++; if (now - fpsT > 1000){ fps = fpsN; fpsN = 0; fpsT = now; }
-    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight} · 방식 ${delegateUsed} · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
+    if (DEBUG) hud.innerHTML = `<b>${fps}</b> fps · 처리 ${procMs.toFixed(0)}ms · 카메라 ${video.videoWidth}×${video.videoHeight} · 방식 ${delegateUsed}${switchTried ? "(바꿈)" : ""} · 얼굴 찾음 ${faceHits}회 · 추적: <b>${mode}</b><br>손 감지: ${HS.boxes.length}개${HS.boxes.length ? ` (얼굴까지 ${HS.cm.toFixed(1)}cm)` : ""} · 눈 감김: ${(blink*100|0)}% · 입: ${(jaw*100|0)}%<br>좌우 ${(lastSt.yaw*100|0)} · 상하 ${(lastSt.pitch*100|0)}<br>얼굴 지도: ${keys.length ? keys.length + "개 (" + keys.map(k=>k.name).join("·") + ")" : "미등록 (가림 보정 꺼짐)"}<br>사용 중인 지도: <b>${usedKey}</b><br>mm 기준: ${scaleSrc} (눈꼬리 간격 ${MM_PER_D.toFixed(0)}mm)`;
   }
   requestAnimationFrame(render);
 }
