@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.7</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.8</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -127,6 +127,25 @@ body:not(.debug) #hud{display:none}
 #lookPanel .dots i.now{background:#fff}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+
+/* 휴대폰 세로 화면: 안내 상자를 얼굴을 가리지 않는 작은 띠로 (12/2 갤럭시 시험: 화면 절반을 가림) — 상자를 톡 치면 자세히 보기 */
+@media (max-width:600px) and (orientation:portrait){
+#lookPanel .top .pos{display:none}
+#lookPanel.show,#lookPanel.pos-L.show,#lookPanel.pos-R.show,#lookPanel.pos-B.show{display:block!important;left:50%!important;right:auto!important;top:auto!important;transform:translateX(-50%)!important;width:94vw!important;min-height:0!important;max-height:42vh!important;overflow:auto;padding:6px 10px!important;background:rgba(11,11,12,.62)}
+#lookPanel .top{display:flex;align-items:center;gap:6px;font-size:12px;flex-direction:row!important}
+#lookPanel .dots{margin:3px 0!important}
+#lookPanel h3{font-size:14px!important;margin:1px 0!important;line-height:1.3!important}
+#lookPanel h3::after{content:" · 톡 치면 자세히";font-size:11px;font-weight:400;color:#bbb}
+#lookPanel.full h3::after{content:" · 톡 치면 접기"}
+#lookPanel #lkSay{font-size:12.5px!important;line-height:1.35!important;margin:1px 0 0!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#lookPanel #lkSay ul{columns:1!important;margin:0!important}
+#lookPanel #lkTip{display:none}
+#lookPanel #lkTurn{font-size:12px!important;margin:2px 0 0!important;line-height:1.35}
+#lookPanel.full #lkTip:not(:empty){display:block;font-size:12px!important;margin:2px 0 0!important}
+#lookPanel.full #lkSay{display:block;-webkit-line-clamp:unset}
+#lookPanel .nav{display:flex!important;flex-direction:row!important;gap:6px;justify-content:flex-end;margin:4px 0 0!important;padding:0!important}
+#lookPanel .nav button{padding:4px 16px!important;font-size:13px!important;min-height:0!important;flex:0 0 auto!important;width:auto!important}
+}
 </style>
 </head>
 <body>
@@ -1024,6 +1043,7 @@ function render(now){
     const t0 = performance.now();
     if (!modelSwitching){ try { process(now); } catch(e){ mode = "오류: " + e.message; } }
     checkDelegate(now);
+    if (frame % 15 === 0) fitPanel();
     procMs = procMs*.9 + (performance.now()-t0)*.1;   // 인식 처리 시간 (개발용 표시)
     frame++;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
@@ -1292,6 +1312,14 @@ function setPanelPos(v){
   try { localStorage.setItem("mop_panel", v); } catch(_){}
 }
 $("#lookPanel").addEventListener("click", e => { const b = e.target.closest("[data-pos]"); if (b){ e.stopPropagation(); setPanelPos(b.dataset.pos); } });
+const isPhonePortrait = () => matchMedia("(max-width:600px) and (orientation:portrait)").matches;
+function fitPanel(){   // 휴대폰 세로: 안내 상자를 아래 버튼 줄 바로 위에 붙임 (버튼 줄 높이가 기기마다 달라서)
+  const p = $("#lookPanel"), bar = $("#bar");
+  if (!isPhonePortrait() || !bar || bar.hidden){ p.style.removeProperty("bottom"); return; }
+  p.style.setProperty("bottom", (innerHeight - bar.getBoundingClientRect().top + 6) + "px", "important");
+}
+addEventListener("resize", fitPanel);
+$("#lookPanel").addEventListener("click", e => { if (!isPhonePortrait() || e.target.closest("button")) return; e.stopPropagation(); $("#lookPanel").classList.toggle("full"); });
 function startLook(id){
   if (tryOn) endTry();
   look = id; lookK = -1; $("#lookPick").classList.remove("show");
