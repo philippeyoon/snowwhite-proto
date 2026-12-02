@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror on the Phone · 시제품 v4.7</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.4</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -73,6 +73,21 @@ body:not(.debug) #hud{display:none}
 #cmp figcaption{color:#ddd;font-size:13px}
 #lookPick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.94);border:1px solid var(--gold);border-radius:18px;padding:16px;display:none;z-index:30}
 #lookPick.show{display:block}
+#lookList .lk{display:flex;gap:6px;align-items:stretch}
+#lookList .lk > button[data-look]{flex:1}
+#lookList .try{flex:none;border-radius:14px;padding:0 12px;font-size:13px;border-color:var(--gold);color:var(--gold)}
+#lookList .by{display:block;font-style:normal;font-size:11px;color:var(--gold);margin-top:2px}
+#lookPick.pv #lookList{grid-template-columns:repeat(3,1fr)}
+#lookPick.pv #lookList .lk{flex-direction:column}
+#lookPick.pv #lookList .try{padding:6px 0}
+#tryBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));width:min(92vw,460px);background:rgba(11,11,12,.88);border:1px solid var(--gold);border-radius:16px;padding:12px 14px;display:none;z-index:22}
+#tryBar.show{display:block}
+#tryBar .tt b{color:var(--gold);font-size:16px;display:block}
+#tryBar .tt small{color:#ccc;font-size:12px}
+#tryBar video{width:100%;max-height:30vh;border-radius:10px;margin-top:8px;background:#000;object-fit:cover}
+#tryBar .th{color:#ddd;font-size:13px;margin:8px 0}
+#tryBar .nav{display:flex;gap:8px}
+#tryBar .nav button{flex:1}
 #lookPick h3{margin:0 0 10px;font-size:17px;font-weight:600}
 #lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
 #lookList button{display:flex;justify-content:space-between;align-items:center;text-align:left;border-radius:14px;padding:10px 14px;min-height:56px}
@@ -120,6 +135,7 @@ body:not(.debug) #hud{display:none}
 <div id="hud"></div>
 <div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
+<div id="tryBar"><div class="tt"><b id="tryName"></b><small id="tryBy"></small></div><video id="tryVid" muted loop playsinline hidden></video><p class="th">화면을 누르고 있으면 맨얼굴이 보여요</p><div class="nav"><button id="tryClose">닫기</button><button id="tryGo" class="on">이 룩으로 따라 그리기</button></div></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
 <div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
@@ -141,7 +157,7 @@ body:not(.debug) #hud{display:none}
   <button id="zfix" hidden>위치 고정</button>
 </div>
 <div id="start">
-  <h1>Mirror on the Phone</h1>
+  <h1>Mirror Mirror on the Phone</h1>
   <p>Makeup guides drawn on your own face, step by step.<br>Your camera is processed on this device and never uploaded.</p>
   <p class="ko">내 얼굴 위에 그려지는 단계별 메이크업 가이드. 카메라는 이 기기 안에서만 처리됩니다.</p>
   <button id="go">Start camera · 카메라 시작</button>
@@ -221,7 +237,7 @@ const inBoxesWide = p => HS.boxes.some(b => { const mx=(b[2]-b[0])*.35, my=(b[3]
 //  near: 손이 얼굴에서 2cm 안 → 모양·색 숨김, 획 세기 / nearT: 마지막으로 가까웠던 시각
 //  cm: 얼굴까지 거리 / side: 방금 그린 쪽(R·L) / stroke: 지금 그리는 중인 획
 const HS = {pts:[], tips:[], boxes:[], seenT:-1e9, present:false, wasPresent:false, near:false, nearT:-1e9, cm:Infinity, side:null, stroke:null};
-let lastP = null, prevStab = null, outHist = [], shapeTpl = {};
+let handSnap = null, handSnapHist = [], lastP = null, prevStab = null, outHist = [], shapeTpl = {};
 
 // ---- mm 자 맞추기: 성인의 검은 눈동자 지름은 사람마다 거의 같음(약 11.7mm) → 이것을 자로 써서 눈꼬리 간격(mm)을 사람마다 계산 ----
 const IRIS_MM = 11.7, scaleSamples = [];
@@ -276,9 +292,9 @@ function process(now){
   const poseKeys = keys.filter(k => !k.eyesClosed && !k.mouthOpen);
   const nearest = poseKeys.length ? poseKeys.reduce((a,k) => Math.hypot(k.yaw-yaw,k.pitch-pitch) < Math.hypot(a.yaw-yaw,a.pitch-pitch) ? k : a) : null;
   const closedKey = keys.find(k => k.eyesClosed), openKey = keys.find(k => k.mouthOpen);
-  // 손이 화면에 있으면(사라진 뒤 0.4초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
+  // 손이 화면에 있으면(사라진 뒤 0.15초까지) '손 모드': 안내선 전체를 저장된 얼굴 지도에 고정
   if (HS.boxes.length) HS.seenT = now;
-  HS.present = now - HS.seenT < 400; const handOn = HS.present;
+  HS.present = now - HS.seenT < 150; const handOn = HS.present;   // 손이 사라지면 0.15초 뒤 바로 보통 모드로
   // 손이 얼굴 위에 있으면 안내선을 숨김 (그리는 동안은 깨끗한 거울, 손을 떼면 다시 나타남)
   { // 손가락·손의 점 중 얼굴(타원)에 가장 가까운 점까지의 거리를 cm로 환산 (홍채로 맞춘 mm 자 기준)
     const fx0 = Math.min(P[234][0],P[454][0]), fx1 = Math.max(P[234][0],P[454][0]);
@@ -326,8 +342,26 @@ function process(now){
   };
   const fitPose = fitter(nearest), fitClosed = fitter(closedKey), fitOpen = fitter(openKey);
   usedKey = nearest ? nearest.name : "-";
+  // ---- 손 고정 모드: 손이 얼굴 2cm 안에 있는 동안 안내선 전체를 '손 오기 직전 모양' 그대로 고정하고,
+  //      손에서 먼 기준점으로 잰 얼굴 전체 움직임만큼만 통째로 옮김 (찌그러짐·떨림 없음, 얼굴 등록 없이도 따라감)
+  if (!HS.near){
+    if (Object.keys(out).length){ const stab = {}; for (const i of STABLE) stab[i] = P[i];
+      handSnap = lagged(handSnapHist, {out: Object.assign({}, out), stab}); }          // 몇 프레임 전 모양 (손 들어오는 순간의 찌그러짐 제외)
+  } else if (handSnap){
+    const T = robustFit(handSnap.stab, P);
+    if (T){
+      const fw = Math.hypot(P[263][0]-P[33][0], P[263][1]-P[33][1]), nx = {};
+      for (const i of GUIDE_IDX){
+        const t = handSnap.out[i]; if (!t) continue;
+        const q = T(t), o = out[i] || q, r = Math.hypot(q[0]-o[0], q[1]-o[1]) / (fw*.035), al = Math.min(1, Math.max(.2, r*r));   // 작은 떨림은 더 천천히
+        nx[i] = [o[0]+(q[0]-o[0])*al, o[1]+(q[1]-o[1])*al];
+      }
+      out = nx; mode = "손 고정 (얼굴 움직임만 따라감)"; usedKey = "손 오기 전 모양";
+      return;
+    }
+  }
   // 손 모드인데 맞출 기준이 없으면(지도 미등록, 또는 손이 얼굴을 너무 많이 가림) 찌그러진 선 대신 직전 선을 유지
-  if (handOn && !fitPose && Object.keys(out).length){
+  if (HS.near && !fitPose && Object.keys(out).length){             // 손이 얼굴 가까이 있는 동안만 멈춤 (떼면 바로 따라감)
     mode = keys.length ? "정지 (손이 얼굴을 많이 가림)" : "정지 (얼굴 등록을 하면 손이 있어도 선이 따라옵니다)";
     return;
   }
@@ -359,7 +393,7 @@ function process(now){
     // 차이가 작으면(떨림) 천천히, 크면(실제 움직임·고개 돌림) 바로 따라감
     const m = o ? (Tm ? Tm(o) : o) : null;
     let al = 1;
-    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(handOn ? .7 : 1, Math.max(.35, r*r)); }
+    if (m){ const r = Math.hypot(p[0]-m[0], p[1]-m[1]) / (fwNow*.035); al = Math.min(HS.near ? .7 : 1, Math.max(.35, r*r)); }
     nxt[i] = m ? [m[0]+(p[0]-m[0])*al, m[1]+(p[1]-m[1])*al] : p;
   }
   // 기준점 따라가기: 한번 잡은 눈·입술 윤곽 모양을 기준점에 붙여 빠르게 이동
@@ -464,6 +498,7 @@ const LOOKS = {
   //  · 눈 화장을 먼저 해서 떨어진 가루를 볼 단계에서 정리
   //  · 브러시 단계끼리 묶어 도구를 바꾸는 횟수를 줄임
   // 방법 원칙(tip): 얇게 바르고 덧바르기, 양쪽 번갈아, 점 찍고 잇기, 윤곽 먼저
+  // 크리에이터 실물(받으면 채움): creator: {name:"이름", photo:"완성 사진 주소", video:"타임랩스 영상 주소", voice:{1:"1단계 녹음 주소", ...}}
   office_natural: {
     name: "Office Natural", free: true, desc: "매일 출근용, 5단계 · 무료",
     prep: ["아이브로우 펜슬(갈색)", "피치 톤 섀도", "아이라이너(갈색)", "핑크 블러셔와 브러시", "립 틴트"],
@@ -576,21 +611,7 @@ function drawGuides(){
     ctx.globalAlpha = 1;
   }
   drawRefLines(S, unit);                                      // 흰 기준선은 손이 와도 계속 보임 (그리는 동안의 기준)
-  drawTilt(S, unit);
   drawMarks(unit);
-}
-// ---- 고개 각도 표시: 얼굴이 움직이면 그때그때 지금 각도로 선을 다시 그림 (가이드도 같은 각도로 따라 기울어짐) ----
-function drawTilt(S, unit){
-  const careful = (look && lookK >= 0 && ["brow","liner"].includes(LOOKS[look].steps[lookK].part)) || (!look && (step === "brow" || step === "eye"));
-  if (!careful || !proOn) return;
-  let [a, b] = rigidPts(RG.tilt, "tilt", [out[33], out[263]]).map(toScr); if (a[0] > b[0]) [a, b] = [b, a];   // 화면 왼쪽 → 오른쪽
-  const ang = Math.atan2(b[1]-a[1], b[0]-a[0]) * 180/Math.PI;           // +면 화면 오른쪽이 아래
-  const F = faceFrame(i => i === 33 ? a : b), c = F.w([0, -.55]), len = unit*.75, r = ang*Math.PI/180, dx = Math.cos(r)*len, dy = Math.sin(r)*len;
-  ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 2;
-  ctx.beginPath(); ctx.moveTo(c[0]-dx, c[1]-dy); ctx.lineTo(c[0]+dx, c[1]+dy); ctx.stroke();
-  ctx.fillStyle = GOLD; ctx.font = `${Math.max(12, unit*.06)|0}px sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  ctx.fillText(`${Math.abs(ang) < .5 ? 0 : Math.round(Math.abs(ang))}°`, c[0]+dx+8, c[1]+dy);
-  ctx.restore();
 }
 // ---- 얼굴 축 좌표: 두 눈 바깥 꼬리 가운데가 원점, 그 사이 거리가 1, x는 33→263 방향, y는 아래쪽 ----
 function faceFrame(Q){
@@ -606,36 +627,46 @@ function symTarget(o, Q){
   const F = faceFrame(Q), q0 = F.loc(T[0]), q1 = F.loc(T[1]);
   return {X:(Math.abs(q0[0])+Math.abs(q1[0]))/2, Y:(q0[1]+q1[1])/2, sR: Math.sign(F.loc(Q(33))[0]), F};
 }
+// ---- 몇 프레임 전 값 꺼내기: 손이 들어오는 첫 순간(손 인식 전)의 찌그러진 값을 쓰지 않으려고 모든 기억에 같이 씀 ----
+const LAG = 5;
+function lagged(store, v){ store.push(v); if (store.length > LAG) store.shift(); return store[0]; }
 // ---- 손을 대도 정밀 표시가 얼굴에 붙어 있게 ----
 // 손이 얼굴 가까이 오면 손 근처 점(눈썹·눈꼬리 등)이 찌그러짐. 그래서 손이 없을 때의 위치(몇 프레임 전)를 기억해 두고,
 // 손이 있는 동안은 손에서 먼 기준점(이마·코·턱·볼 등)으로 잰 '얼굴 전체 움직임(회전·크기·이동)'만큼만 옮겨서 그림
 const VID = i => out[i];
-function makeRigid(){ return {hist:[], snap:null}; }
-function rigidPts(Rg, key, live){                                   // live: 영상 좌표 점 배열 (손 없을 때 새로 계산한 값)
-  if (!HS.near && live){
-    const stab = {}; for (const i of STABLE) stab[i] = lastP[i];
-    Rg.hist.push({key, stab, pts: live}); if (Rg.hist.length > 5) Rg.hist.shift(); Rg.snap = Rg.hist[0];
-    return live;
-  }
-  if (!Rg.snap || Rg.snap.key !== key) return live;
-  // 손 상자 안의 점은 빼고 맞춘 뒤, 맞춤에서 많이 벗어난 점(손 때문에 찌그러진 점)을 두 번 걸러내고 다시 맞춤
-  let idx = STABLE.filter(i => !inBoxesWide(lastP[i]));              // 손 주변을 넓게 빼고, 남는 점이 너무 적으면 손 상자만 뺌
-  if (idx.length < 5) idx = STABLE.filter(i => !inBoxes(lastP[i]));
-  if (idx.length < 4) return Rg.snap.pts;
-  const fit = ids => fitSim(ids.map(i => Rg.snap.stab[i]), ids.map(i => lastP[i]));
+// 손에서 먼 기준점으로 '얼굴 전체 움직임'(회전·크기·이동)을 잼: 손 주변 점을 빼고 맞춘 뒤, 많이 벗어난 점을 두 번 걸러 다시 맞춤
+function robustFit(stab, P){
+  let idx = STABLE.filter(i => stab[i] && !inBoxesWide(P[i]));
+  if (idx.length < 5) idx = STABLE.filter(i => stab[i] && !inBoxes(P[i]));
+  if (idx.length < 4) return null;
+  const fit = ids => fitSim(ids.map(i => stab[i]), ids.map(i => P[i]));
   let T = fit(idx);
   for (let it = 0; it < 2; it++){
-    const r = idx.map(i => { const q = T(Rg.snap.stab[i]); return Math.hypot(q[0]-lastP[i][0], q[1]-lastP[i][1]); });
+    const r = idx.map(i => { const q = T(stab[i]); return Math.hypot(q[0]-P[i][0], q[1]-P[i][1]); });
     const med = r.slice().sort((x,y) => x-y)[r.length>>1], keep = idx.filter((_,k) => r[k] <= Math.max(2*med, 2));
     if (keep.length < 4 || keep.length === idx.length) break;
     idx = keep; T = fit(idx);
   }
-  return Rg.snap.pts.map(T);
+  return T;
 }
-const RG = {ref: makeRigid(), brow: makeRigid(), lip: makeRigid(), mirror: makeRigid(), tilt: makeRigid()};
+function makeRigid(){ return {hist:[], snap:null}; }
+function rigidPts(Rg, key, live){                                   // live: 영상 좌표 점 배열 (손 없을 때 새로 계산한 값)
+  if (!HS.near && live){
+    const stab = {}; for (const i of STABLE) stab[i] = lastP[i];
+    Rg.snap = lagged(Rg.hist, {key, stab, pts: live});
+    return live;
+  }
+  if (!Rg.snap || Rg.snap.key !== key) return live;
+  const T = robustFit(Rg.snap.stab, lastP);
+  return T ? Rg.snap.pts.map(T) : Rg.snap.pts;
+}
+const RG = {ref: makeRigid(), brow: makeRigid(), lip: makeRigid(), mirror: makeRigid()};
 // ---- 흰 기준선: 양쪽 꼬리 끝점(길이)과 그 둘을 이은 수평선(높이). 얼굴 축 기준으로 좌우 대칭이 되게 맞춤 ----
 function refTargets(o, S, unit){
-  if (o.part === "brow") return [[70,46],[300,276]].map(([a,b]) => [(S(a)[0]+S(b)[0])/2, (S(a)[1]+S(b)[1])/2]);
+  // 눈썹 꼬리 끝 = 3점 잡기의 '꼬리 점' (콧볼~눈꼬리 선). 3점을 아직 못 잡았으면 눈썹 끝 점으로 대신
+  if (o.part === "brow") return browAnchor.R && browAnchor.L
+    ? ["R","L"].map(sd => fromAnchor(browCenter(S, sd), browAnchor[sd][2]))
+    : [[70,46],[300,276]].map(([a,b]) => [(S(a)[0]+S(b)[0])/2, (S(a)[1]+S(b)[1])/2]);
   if (o.part === "liner") return [[33,133],[263,362]].map(([outer,inner]) => {
     const ou = S(outer), n = S(inner), dx = ou[0]-n[0], dy = ou[1]-n[1], len = Math.hypot(dx,dy);
     const ang = Math.atan2(dy,dx) + (ou[0] < n[0] ? o.lift : -o.lift);
@@ -661,7 +692,7 @@ function drawMarks(unit){
   ctx.restore();
 }
 function drawRefLines(S, unit){
-  if (!proOn) return;
+  if (!proOn || tryOn) return;
   let o = null;
   if (look){ if (lookK < 0) return; o = LOOKS[look].steps[lookK]; }
   else if (step === "brow") o = {part:"brow", ...DEF.brow};
@@ -682,6 +713,11 @@ function drawRefLines(S, unit){
   for (const p of tgt){                                                                               // 끝점(길이) 표시: 세로 눈금
     ctx.beginPath(); ctx.moveTo(p[0]-n[0]*tick, p[1]-n[1]*tick); ctx.lineTo(p[0]+n[0]*tick, p[1]+n[1]*tick); ctx.stroke();
   }
+  // 고개 기울기 숫자: 수평선 오른쪽 끝에 (선 자체가 고개 각도를 따라 기울어짐)
+  const rgt = tgt[0][0] > tgt[1][0] ? tgt[0] : tgt[1], lft = rgt === tgt[0] ? tgt[1] : tgt[0];
+  const deg = Math.atan2(rgt[1]-lft[1], rgt[0]-lft[0]) * 180/Math.PI;
+  ctx.fillStyle = "#fff"; ctx.font = `600 ${Math.max(12, unit*.055)|0}px sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(`${Math.abs(deg) < .5 ? 0 : Math.round(Math.abs(deg))}°`, rgt[0] + tick + 6, rgt[1]);
   ctx.restore();
   if (o.part === "brow") drawBrowMap(S, unit);
   drawMirror(S, o.part);
@@ -741,8 +777,7 @@ function drawBrowMap(S, unit){
         return toAnchor(C, F.w([ala[0] + dx*(browY-ala[1])/dy, browY]));
       });
     }
-    browAnchorHist.push(fresh); if (browAnchorHist.length > 5) browAnchorHist.shift();
-    const old = browAnchorHist[0];
+    const old = lagged(browAnchorHist, fresh);
     for (const sd of ["R","L"]) if (old[sd]){
       if (!browAnchor[sd]) browAnchor[sd] = old[sd].map(a => ({...a}));
       else browAnchor[sd].forEach((a,k) => { a.s += (old[sd][k].s - a.s)*.1; a.off += (old[sd][k].off - a.off)*.1; });
@@ -769,25 +804,51 @@ function drawBrowMap(S, unit){
   }
   ctx.restore();
 }
-// ---- 입술 8점 축: 윗입술 5점(양쪽 입꼬리 · 산 2개 · 산 사이 골) + 아랫입술 3점(가운데 · 양쪽 볼록한 곳). 얼굴 가운데선 기준 좌우 대칭 ----
+// ---- 입술 8점 축: 윗입술 5점(양쪽 입꼬리 · 산 2개 · 산 사이 골) + 아랫입술 3점(가운데 · 양쪽 볼록한 곳). 콧날 기준으로 붙어 따라가고 콧날 선 기준 좌우 대칭 ----
+// 입술 기준 틀: 콧날 점 8개(미간~코끝~코 밑)에 맞춘 직선. 이 표시 안에서만 쓰고, 다른 선의 처리에는 영향 없음
+const NOSE = [168,6,197,195,5,4,1,2];
+let noseS = null;                                                   // 부드럽게 따라가는 콧날 틀 (가운데·방향·길이)
+function noseFrame(){
+  const pts = NOSE.map(i => lastP[i]), n = pts.length, m = pts.reduce((a,p) => [a[0]+p[0]/n, a[1]+p[1]/n], [0,0]);
+  let sxx = 0, syy = 0, sxy = 0; for (const p of pts){ const x = p[0]-m[0], y = p[1]-m[1]; sxx += x*x; syy += y*y; sxy += x*y; }
+  let th = .5*Math.atan2(2*sxy, sxx-syy);
+  if ((lastP[1][0]-lastP[168][0])*Math.cos(th) + (lastP[1][1]-lastP[168][1])*Math.sin(th) < 0) th += Math.PI;   // 코끝 쪽을 향하게
+  const proj = p => (p[0]-m[0])*Math.cos(th) + (p[1]-m[1])*Math.sin(th);
+  const L = Math.sqrt(pts.reduce((a,p) => a + proj(p)**2, 0) / n) * 3.5 || 1;
+  // 작은 흔들림은 천천히, 실제 움직임은 바로 (다른 선과 같은 방식)
+  if (!noseS) noseS = {m, th, L};
+  else { const r = Math.hypot(m[0]-noseS.m[0], m[1]-noseS.m[1]) / (L*.05), al = Math.min(1, Math.max(.2, r*r));
+    let dth = th - noseS.th; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+    noseS = {m:[noseS.m[0]+(m[0]-noseS.m[0])*al, noseS.m[1]+(m[1]-noseS.m[1])*al], th: noseS.th + dth*al, L: noseS.L + (L-noseS.L)*al}; }
+  const dn = [Math.cos(noseS.th), Math.sin(noseS.th)], ex = [-dn[1], dn[0]], t = noseS.m, LL = noseS.L;
+  return {loc: p => [((p[0]-t[0])*ex[0]+(p[1]-t[1])*ex[1])/LL, ((p[0]-t[0])*dn[0]+(p[1]-t[1])*dn[1])/LL],
+          w: q => [t[0]+(ex[0]*q[0]+dn[0]*q[1])*LL, t[1]+(ex[1]*q[0]+dn[1]*q[1])*LL]};
+}
+let lipShape = null, lipShapeHist = [];
 function drawLipMap(S, unit){
-  const F = faceFrame(VID), L = i => F.loc(out[i]);
-  const mid = (L(2)[0] + L(152)[0]) / 2;                              // 얼굴 가운데선 (코 밑 ~ 턱 끝)
-  const sym = (a, b) => ({X: (Math.abs(a[0]-mid) + Math.abs(b[0]-mid))/2, Y: (a[1]+b[1])/2});
-  // 아랫입술 양쪽 점: 아랫입술 테두리 점 중에서 윗입술 산과 가로 위치가 가장 가까운 점 (산 바로 아래 볼록한 곳)
-  const lowSide = (cands, peak) => cands.map(L).reduce((a,q) => Math.abs(q[0]-peak[0]) < Math.abs(a[0]-peak[0]) ? q : a);
-  const c = sym(L(61), L(291)), pk = sym(L(37), L(267)), lo = sym(lowSide([146,91,181,84], L(37)), lowSide([375,321,405,314], L(267)));
-  const top = L(0)[1], bot = L(17)[1], nose = L(2)[1];
-  const sR = Math.sign(L(61)[0] - mid) || -1;                         // 사람 오른쪽(61번)이 가운데선의 어느 쪽인지
-  const W = (x, y) => F.w([mid + x, y]);
-  // 선 끝점 6개 + 점 6개 (영상 좌표)
-  const live = [W(0, nose+.03), W(0, bot+.08), W(-c.X-.05, c.Y), W(c.X+.05, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
-                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, top),     // 윗입술 5점
-                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, bot)];                                      // 아랫입술 3점
+  if (!lastP) return;
+  const F = noseFrame(), L = i => F.loc(out[i] || lastP[i]);
+  // 입을 다물고 손이 없을 때만 입술 모양을 (콧날 기준 좌표로) 배움 → 몇 프레임 늦게, 천천히 반영
+  if (!HS.near && jaw < .12){
+    const sym = (a, b) => ({X: (Math.abs(a[0]) + Math.abs(b[0]))/2, Y: (a[1]+b[1])/2});   // 콧날 선(x=0) 기준 좌우 대칭
+    const lowSide = (cands, peak) => cands.map(L).reduce((a,q) => Math.abs(q[0]-peak[0]) < Math.abs(a[0]-peak[0]) ? q : a);
+    const o = lagged(lipShapeHist, {c: sym(L(61), L(291)), pk: sym(L(37), L(267)), lo: sym(lowSide([146,91,181,84], L(37)), lowSide([375,321,405,314], L(267))),
+                                    top: L(0)[1], bot: L(17)[1], nose: L(2)[1]});
+    if (!lipShape) lipShape = JSON.parse(JSON.stringify(o));
+    else { const m = (a, b) => a + (b - a)*.25;
+      for (const k of ["c","pk","lo"]){ lipShape[k].X = m(lipShape[k].X, o[k].X); lipShape[k].Y = m(lipShape[k].Y, o[k].Y); }
+      for (const k of ["top","bot","nose"]) lipShape[k] = m(lipShape[k], o[k]); }
+  }
+  const M = lipShape; if (!M) return;
+  const sR = Math.sign(L(61)[0]) || -1, W = (x, y) => F.w([x, y]), c = M.c, pk = M.pk, lo = M.lo;
+  // 선 끝점 8개 + 점 8개 (영상 좌표): 세로 가운데선은 콧날 선의 연장선
+  const live = [W(0, M.nose - .1), W(0, M.bot + .25), W(-c.X-.15, c.Y), W(c.X+.15, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
+                W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, M.top),     // 윗입술 5점
+                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, M.bot)];                                      // 아랫입술 3점
   const P2 = rigidPts(RG.lip, "lip", live).map(toScr);
   const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
-  seg(P2[0], P2[1]);                                                  // 세로 가운데선 (좌우 대칭 기준)
+  seg(P2[0], P2[1]);                                                  // 세로 가운데선 (콧날 연장, 좌우 대칭 기준)
   seg(P2[2], P2[3]);                                                  // 입꼬리 수평선
   ctx.setLineDash([]); seg(P2[4], P2[5]);                             // 양쪽 산 높이선
   seg(P2[6], P2[7]);                                                  // 아랫입술 볼록한 곳 높이선
@@ -844,6 +905,7 @@ function drawTurnLabel(o, S, unit, side){
   ctx.restore();
 }
 function drawShapes(S, unit){
+  if (tryOn){ drawTryOn(S, unit); return; }
   if (look){
     const steps = LOOKS[look].steps;
     if (lookK < 0){                                                     // 준비물 화면: 완성될 룩을 색과 모양으로 미리 보여줌
@@ -915,9 +977,9 @@ function showLook(){
     $("#lkDots").innerHTML = "";
     $("#lkTitle").textContent = "준비물"; $("#lkTurn").textContent = "";
     $("#lkSay").innerHTML = "<ul>" + L.prep.map(x => `<li>${x}</li>`).join("") + "</ul>";
-    $("#lkTip").textContent = "시작하면 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
+    $("#lkTip").textContent = "손을 얼굴에 대면 안내선이 그 자리에 고정되고, 손을 얼굴에서 떼면 다시 내 얼굴에 맞춰 확인해요. 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
     $("#lkNext").textContent = "시작";
-    speak(`${L.name}. 준비물을 꺼내 주세요. ${L.prep.join(", ")}.`);
+    speak(`${L.name}. 준비물을 꺼내 주세요. ${L.prep.join(", ")}. 손을 얼굴에 대면 안내선이 고정되고, 손을 떼면 다시 맞춰 확인합니다.`);
     return;
   }
   const s = L.steps[lookK];
@@ -1073,7 +1135,7 @@ const grab = document.createElement("canvas"), gctx = grab.getContext("2d", {wil
 // 안내 카드: " / "로 나뉜 항목을 줄마다 아이콘과 함께 (✓ 잘 됨, ● 고칠 것, ▸ 안내)
 function flash(t, ms, head){
   const items = String(t).split(" / ").filter(Boolean);
-  const kind = x => /좋습니다|맞아요|충분합니다/.test(x) ? ["ok","✓"] : /짧아요|처졌어요|넘침|더$|낮음|높음|낮아요|기울었/.test(x) ? ["bad","●"] : ["info","▸"];
+  const kind = x => /좋습니다|맞아요|충분합니다/.test(x) ? ["ok","✓"] : /짧아요|처졌어요|넘침|더$|낮음|높음|낮아요|기울었|고칠 곳/.test(x) ? ["bad","●"] : ["info","▸"];
   const esc = x => x.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
   msg.innerHTML = (head ? `<div class="hd">${esc(head)}</div>` : "") + items.map(x => { const [k, ic] = kind(x); return `<div class="it ${k}"><span class="ic">${ic}</span><span>${esc(x)}</span></div>`; }).join("");
   clearTimeout(flashT); flashT = setTimeout(() => { if (!reg) msg.textContent = ""; }, ms||2500);
@@ -1124,7 +1186,11 @@ function checkBalance(auto){
   // 한쪽만 그린 상태(반대쪽은 아직)면 '잘 안 보입니다' 대신 거울 복사 안내만
   const text = [...res.filter((x,i) => x.r.ok || !mirrored.has(kinds[i])).map(x => x.text), ...extra].join(" / ");
   bal = {list: res, until: performance.now() + 6000};
-  flash(text, 6000, auto ? "균형 확인" : null); speak(text.replace(/ \/ /g, ". "));
+  if (auto){                                                    // 자동 확인: 자세한 건 꼬리 옆 표시로, 카드는 한 줄 요약만
+    const bad = marks.filter(m => m.bad).length;
+    const sum = [marks.length ? (bad ? `고칠 곳 ${bad}군데 · 꼬리 옆 표시를 보세요` : "양쪽 모두 맞아요") : "", ...extra.filter(x => x.startsWith("반대쪽"))].filter(Boolean);
+    if (sum.length){ flash(sum.join(" / "), 4000); speak(sum.join(". ")); }
+  } else { flash(text, 6000); speak(text.replace(/ \/ /g, ". ")); }
   return true;
 }
 // 자동 균형 확인: 눈썹·아이라인 단계에서 손을 얼굴에서 뗀 뒤 0.8초 지나면 한 번 (정면일 때)
@@ -1169,6 +1235,9 @@ $("#go").addEventListener("click", async () => {
     ld.textContent = "얼굴·손 인식 모델을 불러오는 중… (처음 한 번 10~20초)";
     await loadModels();
     $("#start").remove(); $("#bar").hidden = false;
+    // 처음 한 번만: 손과 안내선의 관계 설명
+    let seen = false; try { seen = localStorage.getItem("mop_tip_hand") === "1"; localStorage.setItem("mop_tip_hand", "1"); } catch(_){}
+    if (!seen) flash("사용 요령 / 화장할 때 손을 얼굴에 대면 안내선이 그 자리에 고정돼요 / 손을 얼굴에서 떼면 다시 내 얼굴에 맞춰 측정하고 확인해요", 9000);
     msg.textContent = "먼저 '자동 얼굴 등록'을 눌러 안내를 따라 주세요"; setTimeout(()=>msg.textContent="",3000);
     requestAnimationFrame(render);
   } catch(e){
@@ -1208,6 +1277,7 @@ function setPanelPos(v){
 }
 $("#lookPanel").addEventListener("click", e => { const b = e.target.closest("[data-pos]"); if (b){ e.stopPropagation(); setPanelPos(b.dataset.pos); } });
 function startLook(id){
+  if (tryOn) endTry();
   look = id; lookK = -1; $("#lookPick").classList.remove("show");
   $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
   showLook();
@@ -1241,14 +1311,45 @@ function renderLookList(){
   $("#lookPick").classList.toggle("pv", !!pv);
   $("#lookPick h3").textContent = pv ? "내 얼굴에 올려 본 룩이에요. 골라 보세요" : "어떤 룩을 해 볼까요?";
   $("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
-    `<button data-look="${id}">${pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small></span>${L.free ? '<span class="free">FREE</span>' : ""}</button>`).join("");
+    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small><em class="by">${L.creator ? "by " + L.creator.name : "크리에이터 실물 사진·영상 준비 중"}</em></span>${L.free ? '<span class="free">FREE</span>' : ""}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
 }
 function openLookPick(){
   if (regShot && !previews) previews = buildPreviews();
   renderLookList(); $("#lookPick").classList.add("show");
 }
 renderLookList();
-$("#lookList").addEventListener("click", e => { const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look); });
+$("#lookList").addEventListener("click", e => {
+  const t = e.target.closest("[data-try]"); if (t){ startTry(t.dataset.try); return; }
+  const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look);
+});
+// ---- 룩 입어보기: 거울 속 내 얼굴에 룩 전체를 실시간으로 올려 봄. 화면을 누르고 있으면 맨얼굴, 마음에 들면 바로 따라 그리기 ----
+let tryOn = null, tryHold = false;
+function startTry(id){
+  if (look) endLook();
+  tryOn = id; $("#lookPick").classList.remove("show");
+  const L = LOOKS[id], c = L.creator;
+  $("#tryName").textContent = L.name + " 입어보기";
+  $("#tryBy").textContent = c ? "by " + c.name : "크리에이터 실물 사진·영상 준비 중";
+  const v = $("#tryVid"); if (c && c.video){ v.src = c.video; v.hidden = false; v.play().catch(() => {}); } else { v.removeAttribute("src"); v.hidden = true; }
+  $("#tryBar").classList.add("show");
+}
+function endTry(){ tryOn = null; tryHold = false; $("#tryBar").classList.remove("show"); const v = $("#tryVid"); v.pause(); }
+$("#tryGo").addEventListener("click", () => { const id = tryOn; endTry(); startLook(id); });
+$("#tryClose").addEventListener("click", endTry);
+$("#stage").addEventListener("pointerdown", () => { if (tryOn) tryHold = true; });
+for (const ev of ["pointerup","pointercancel","pointerleave"]) $("#stage").addEventListener(ev, () => { tryHold = false; });
+// 실제처럼 보이게: 색을 조금 진하게, 블러셔·섀도·쉐딩은 번지게, 눈썹·아이라인·입술은 피부 결이 비치게(곱하기 합성)
+function drawTryOn(S, unit){
+  if (tryHold) return;                                               // 누르고 있는 동안 맨얼굴
+  const boost = c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)/, (m,r,g,b,a) => `rgba(${r},${g},${b},${Math.min(.85, +a*1.5)})`);
+  for (const st of LOOKS[tryOn].steps){
+    ctx.save();
+    const soft = st.part === "blush" || st.part === "shadow" || st.part === "contour";
+    if (soft) ctx.filter = `blur(${Math.max(2, unit*.035)|0}px)`; else ctx.globalCompositeOperation = "multiply";
+    drawPart({...st, color: boost(st.color)}, S, unit, false);
+    ctx.restore();
+  }
+}
 $("#pickClose").addEventListener("click", () => $("#lookPick").classList.remove("show"));
 $("#look").addEventListener("click", () => { if (look) endLook(); else openLookPick(); });
 $("#voice").addEventListener("click", e => {
