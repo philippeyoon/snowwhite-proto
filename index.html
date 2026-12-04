@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.13</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.14</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -147,6 +147,17 @@ body:not(.debug) #hud{display:none}
 #lookPanel .nav{display:flex!important;flex-direction:row!important;gap:6px;justify-content:flex-end;margin:4px 0 0!important;padding:0!important}
 #lookPanel .nav button{padding:4px 16px!important;font-size:13px!important;min-height:0!important;flex:0 0 auto!important;width:auto!important}
 }
+#handHint{position:fixed;top:calc(70px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;background:rgba(10,10,12,.78);border:1px solid var(--gold);color:#fff;border-radius:20px;padding:6px 14px;font-size:14px;pointer-events:none;z-index:24;opacity:0;transition:opacity .2s}
+#handHint.show{opacity:1}
+#handTip{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:55;padding:20px}
+#handTip.show{display:flex}
+#handTip .card{width:min(92vw,420px);background:rgba(11,11,12,.96);border:1px solid var(--gold);border-radius:18px;padding:18px 18px 14px;color:#fff}
+#handTip h3{margin:0 0 12px;font-size:18px;color:var(--gold)}
+#handTip .row{display:flex;gap:10px;margin:0 0 12px;font-size:15px;line-height:1.5}
+#handTip .row b{flex:none;width:28px;font-size:22px;line-height:1.2;text-align:center}
+#handTip .row small{display:block;color:#bbb;font-size:13px}
+#handTip .note{color:var(--gold);font-size:13px;margin:4px 0 14px}
+#handTip button{width:100%}
 </style>
 </head>
 <body>
@@ -156,6 +167,13 @@ body:not(.debug) #hud{display:none}
 <div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
 <div id="tryBar"><div class="tt"><b id="tryName"></b><small id="tryBy"></small></div><video id="tryVid" muted loop playsinline hidden></video><p class="th">화면을 누르고 있으면 맨얼굴이 보여요</p><div class="nav"><button id="tryClose">닫기</button><button id="tryGo" class="on">이 룩으로 따라 그리기</button></div></div>
+<div id="handHint">✋ 손을 얼굴에서 떼면 안내선이 다시 보여요</div>
+<div id="handTip"><div class="card"><h3>그리기 전에 꼭 알아 두세요</h3>
+<div class="row"><b>👀</b><div>손을 얼굴에서 <u>떼면</u> 금색 안내선과 색이 보여요<small>먼저 어디에 바를지 눈으로 확인하세요</small></div></div>
+<div class="row"><b>✋</b><div>손을 얼굴에 <u>대면</u> 안내선이 사라져요<small>그리는 동안은 깨끗한 거울이 됩니다 (흰 기준선은 남아요)</small></div></div>
+<div class="row"><b>↩</b><div>안내선이 안 돌아오면 손을 화면 밖으로 완전히 빼 주세요</div></div>
+<p class="note">밝은 곳에서 하면 손 인식이 더 정확해요</p>
+<button id="handTipOk" class="on">알겠어요</button></div></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
 <div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
@@ -779,6 +797,7 @@ function drawGuides(){
   const unit = Math.hypot(S(263)[0]-S(33)[0], S(263)[1]-S(33)[1]);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   const hideFor = performance.now() - HS.nearT;
+  if (hideFor < 250) handHintT = performance.now();             // v5.14: 손이 얼굴에 있어 안내선이 숨은 동안 위쪽 안내 표시
   if (hideFor >= 250){                                        // 손이 얼굴 근처 → 모양·색 숨김 (손을 떼면 0.25초 뒤 다시 표시)
     ctx.globalAlpha = Math.min(1, (hideFor-250)/150);
     drawShapes(S, unit);
@@ -1465,7 +1484,18 @@ function startLook(id){
   look = id; lookK = -1; $("#lookPick").classList.remove("show");
   $("#look").textContent = "룩 끝내기"; $("#look").classList.add("on");
   showLook();
+  showHandTip();
 }
+// ---- v5.14 손 안내: 처음 룩을 시작할 때 한 번 설명 카드, 손이 얼굴에 있는 동안 위쪽에 작은 안내 ----
+let handHintT = 0;
+setInterval(() => { $("#handHint").classList.toggle("show", performance.now() - handHintT < 400); }, 200);
+function showHandTip(force){
+  let seen = false; try { seen = localStorage.getItem("mop_handtip") === "1"; } catch(_){}
+  if (seen && !force) return;
+  $("#handTip").classList.add("show");
+}
+$("#handTipOk").addEventListener("click", () => { $("#handTip").classList.remove("show"); try { localStorage.setItem("mop_handtip", "1"); } catch(_){} });
+
 // ---- 룩 미리보기: 등록 때 찍은 정면 사진에 각 룩의 화장을 모두 올린 그림 ----
 let regShot = null, previews = null;
 // 얼굴 부분만 잘라 거울처럼 그린 그림 (steps가 있으면 그 화장을 올림)
