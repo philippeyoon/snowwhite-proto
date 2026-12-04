@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.17</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.18</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -1111,6 +1111,13 @@ function drawTurnLabel(o, S, unit, side){
 const HAND_LINE = "rgba(212,180,131,.9)";
 function drawHandOutline(S, unit){
   if (tryOn) return;
+  // v5.18: 손·브러시 위에서도 보이게 굵게 + 어두운 그림자 테두리 (고해상도 휴대폰에서 2px은 거의 안 보였음)
+  ctx.save(); ctx.globalAlpha = 1; ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = Math.max(3, unit*.02);
+  handLineW = Math.max(3, unit*.016);
+  try { drawHandOutlineInner(S, unit); } finally { ctx.restore(); handLineW = 0; }
+}
+let handLineW = 0;
+function drawHandOutlineInner(S, unit){
   if (look){
     if (lookK < 0) return;
     const cur = LOOKS[look].steps[lookK];
@@ -1159,7 +1166,7 @@ function drawShapes(S, unit){
 // 룩의 색으로 테두리 (진하게): 시작 화면에서 모양을 알아보기 쉽게
 const solid = c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, "rgba($1,$2,$3,.9)");
 function drawOutline(o, S, unit, side, col){
-  ctx.strokeStyle = col || solid(o.color); ctx.lineWidth = col ? 2 : 1.5;
+  ctx.strokeStyle = col || solid(o.color); ctx.lineWidth = col ? (handLineW || 2) : 1.5;
   if (o.part === "brow") for (const ol of pick([BROW_R_OL, BROW_L_OL], side)){ poly(ol.map(S), true); ctx.stroke(); }
   else if (o.part === "lip"){ poly(LIPS.map(S), true); ctx.stroke(); }
   else if (o.part === "shadow") for (const [lid, brow] of pick([[LID_R,BROW_R],[LID_L,BROW_L]], side)){
