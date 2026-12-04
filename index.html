@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.12</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.13</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -98,6 +98,7 @@ body:not(.debug) #hud{display:none}
 #lookPick.pv #lookList .free{position:absolute;top:10px;right:10px;font-size:10px;padding:1px 6px}
 #lookList b{display:block;font-weight:600}
 #lookList small{color:var(--dim)}
+#lookList .lk.last > button[data-look]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
 #lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px;white-space:nowrap;flex:none}
 #pickClose{width:100%}
 #lookPanel .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 8px}
@@ -1499,9 +1500,14 @@ function renderLookList(){
 function openLookPick(){
   if (regShot && !previews) previews = buildPreviews();
   renderLookList(); $("#lookPick").classList.add("show");
+  // v5.13: 보던 위치로 돌아가고, 방금 입어 보거나 따라 한 룩에 금색 테두리
+  const ll = $("#lookList"); ll.scrollTop = pickScroll;
+  const mk = lastPicked && ll.querySelector(`[data-look="${lastPicked}"]`); if (mk) mk.closest(".lk").classList.add("last");
 }
 renderLookList();
+let pickScroll = 0, lastPicked = null;
 $("#lookList").addEventListener("click", e => {
+  const any = e.target.closest("[data-try],[data-look]"); if (any){ pickScroll = $("#lookList").scrollTop; lastPicked = any.dataset.try || any.dataset.look; }
   const t = e.target.closest("[data-try]"); if (t){ startTry(t.dataset.try); return; }
   const b = e.target.closest("[data-look]"); if (b) startLook(b.dataset.look);
 });
@@ -1534,7 +1540,7 @@ function drawTryOn(S, unit){
   }
 }
 $("#pickClose").addEventListener("click", () => $("#lookPick").classList.remove("show"));
-$("#look").addEventListener("click", () => { if (look) endLook(); else openLookPick(); });
+$("#look").addEventListener("click", () => { if (look) endLook(); openLookPick(); }); // v5.13: 룩 끝내기 후에도 목록으로
 $("#voice").addEventListener("click", e => {
   if (!canSpeak){ msg.textContent = "이 브라우저는 음성 안내를 지원하지 않습니다"; setTimeout(()=>msg.textContent="",2500); return; }
   voiceOn = !voiceOn;
