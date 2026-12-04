@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.11</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.12</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -1518,7 +1518,7 @@ function startTry(id){
 }
 function endTry(){ tryOn = null; tryHold = false; $("#tryBar").classList.remove("show"); const v = $("#tryVid"); v.pause(); }
 $("#tryGo").addEventListener("click", () => { const id = tryOn; endTry(); startLook(id); });
-$("#tryClose").addEventListener("click", endTry);
+$("#tryClose").addEventListener("click", () => { endTry(); openLookPick(); }); // 입어보기 닫으면 룩 목록으로 돌아감 (v5.12)
 $("#stage").addEventListener("pointerdown", () => { if (tryOn) tryHold = true; });
 for (const ev of ["pointerup","pointercancel","pointerleave"]) $("#stage").addEventListener(ev, () => { tryHold = false; });
 // 실제처럼 보이게: 색을 조금 진하게, 블러셔·섀도·쉐딩은 번지게, 눈썹·아이라인·입술은 피부 결이 비치게(곱하기 합성)
