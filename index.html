@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.23</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.26</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -161,6 +161,20 @@ body:not(.debug) #hud{display:none}
 #handTip .row small{display:block;color:#bbb;font-size:13px}
 #handTip .note{color:var(--gold);font-size:13px;margin:4px 0 14px}
 #handTip button{width:100%}
+#shotCd{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:60;pointer-events:none;font-size:30vmin;font-weight:700;color:var(--gold);text-shadow:0 0 20px rgba(0,0,0,.8)}
+#shotCd.show{display:flex}
+#shot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.8);z-index:58;padding:14px}
+#shot.show{display:flex}
+#shot .card{width:min(94vw,440px);max-height:94vh;overflow:auto;background:rgba(11,11,12,.97);border:1px solid var(--gold);border-radius:18px;padding:14px;color:#fff}
+#shot img{display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:10px;background:#000;margin:0 0 12px}
+#shot label{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin:0 0 10px;cursor:pointer}
+#shot label input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold);flex:none}
+#shot label small{display:block;color:#bbb;font-size:12.5px;margin-top:2px;word-break:break-all}
+#shot .nav{display:flex;gap:8px;margin-top:4px}
+#shot .nav button{flex:1}
+#shot #shotClose{width:100%;margin-top:8px;background:transparent}
+#done #doneShot{background:transparent;color:var(--gold);border:1px solid var(--gold);border-radius:24px;padding:11px 28px;font-size:16px;margin:0 0 12px}
+#done #doneShot[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -168,7 +182,7 @@ body:not(.debug) #hud{display:none}
 <canvas id="mini"></canvas>
 <div id="hud"></div>
 <div id="msg"></div>
-<div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
+<div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneShot" hidden>📷 사진 찍어 친구에게 보내기</button><button id="doneOk">확인</button></div>
 <div id="tryBar"><div class="tt"><b id="tryName"></b><small id="tryBy"></small></div><video id="tryVid" muted loop playsinline hidden></video><p class="th">화면을 누르고 있으면 맨얼굴이 보여요</p><div class="nav"><button id="tryClose">닫기</button><button id="tryGo" class="on">이 룩으로 따라 그리기</button></div></div>
 <div id="handHint">✋ 금색 테두리 안만 칠해 주세요 · 손을 떼면 색이 보여요</div>
 <div id="handTip"><div class="card"><h3>색칠공부처럼 그려요</h3>
@@ -179,12 +193,19 @@ body:not(.debug) #hud{display:none}
 <button id="handTipOk" class="on">알겠어요</button></div></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
 <div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div id="lkTime"><i></i></div><div class="nav"><button id="lkPrev">이전</button><button id="lkPause">⏸ 일시정지</button><button id="lkNext" class="on">다음</button></div></div>
+<div id="shotCd"></div>
+<div id="shot"><div class="card"><img id="shotImg" alt="찍은 사진">
+<label id="shotCmpL" hidden><input type="checkbox" id="shotCmp"><span>목표 룩과 나란히 (비교 사진)</span></label>
+<label><input type="checkbox" id="shotLink"><span>이 앱 링크도 함께 보내기<small id="shotMsg"></small></span></label>
+<div class="nav"><button id="shotAgain">다시 찍기</button><button id="shotSend" class="on">보내기</button></div>
+<button id="shotClose">닫기</button></div></div>
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
   <button id="look">룩 선택</button>
   <button id="check">균형 확인</button>
   <button id="pro">정밀 도구 켬</button>
   <button id="voice" aria-pressed="false">음성 끔</button>
+  <button id="shotBtn">📷 사진</button>
   <button data-step="all" class="on">전체</button>
   <button data-step="brow">눈썹</button>
   <button data-step="eye">눈</button>
@@ -1552,7 +1573,7 @@ $("#go").addEventListener("click", async () => {
   }
 });
 $("#doneOk").addEventListener("click", () => {
-  $("#done").classList.remove("show");
+  $("#done").classList.remove("show"); $("#doneShot").hidden = true;
   if (regShot && !look && $("#done").querySelector("h2").textContent === "얼굴이 등록되었습니다") openLookPick(); // 등록 직후: 내 얼굴 미리보기로 룩 고르기
 });
 // 성공 기준: "빨랐어요" 비율 (두 번째 사용부터). 지금은 이 기기에만 기록
@@ -1603,11 +1624,11 @@ $("#handTipOk").addEventListener("click", () => { $("#handTip").classList.remove
 // ---- 룩 미리보기: 등록 때 찍은 정면 사진에 각 룩의 화장을 모두 올린 그림 ----
 let regShot = null, previews = null;
 // 얼굴 부분만 잘라 거울처럼 그린 그림 (steps가 있으면 그 화장을 올림)
-function faceImage(img, P, steps){
+function faceImage(img, P, steps, W = 320, H = 400){
   const x0r = P[234][0], x1r = P[454][0], y0r = P[10][1], y1r = P[152][1];
   const cx = (x0r+x1r)/2, cy = (y0r+y1r)/2;
   let h = (y1r-y0r)*1.25, w = h*.8; if (w < (x1r-x0r)*1.2){ w = (x1r-x0r)*1.2; h = w/.8; }
-  const x0 = cx-w/2, y0 = cy-h/2, W = 320, H = 400, saved = ctx;
+  const x0 = cx-w/2, y0 = cy-h/2, saved = ctx;
   const c = document.createElement("canvas"); c.width = W; c.height = H; ctx = c.getContext("2d");
   ctx.save(); ctx.translate(W,0); ctx.scale(-1,1); ctx.drawImage(img, x0, y0, w, h, 0, 0, W, H); ctx.restore();
   const S = i => [W - (P[i][0]-x0)/w*W, (P[i][1]-y0)/h*H];
@@ -1709,7 +1730,7 @@ $("#lkNext").addEventListener("click", () => {
   $("#doneSub").innerHTML = cmp ? "목표 룩과 지금 얼굴을 비교해 보세요" : "모든 단계를 마쳤습니다<br>거울 속 얼굴을 확인해 보세요";
   $("#done").classList.add("show");
   speak(LOOKS[look].name + " 완성입니다. 거울 속 얼굴을 확인해 보세요.");
-  lastLook = look;
+  lastLook = look; $("#doneShot").hidden = false;
   endLook();
 });
 $("#reg").addEventListener("click", () => { keys = []; pitchBase = 0; reg = {k:0, frames:[], y:[], p:[], t0:performance.now(), skipped:[], based:false}; });
@@ -1753,7 +1774,103 @@ stageEl.addEventListener("pointerup", ptrUp); stageEl.addEventListener("pointerc
 stageEl.addEventListener("wheel", e => { if (!zoomOn) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY*.0015)); }, {passive:false});
 const showZoomCtl = () => ["#side","#zin","#zout","#zfix"].forEach(q => $(q).hidden = !zoomOn);
 showZoomCtl();
+
+// ===== v5.24 사진 찍어 친구에게 보내기 =====
+//  · 📷 → 3초 뒤 찍힘(한 손에 휴대폰·한 손에 브러시) → 미리보기 → 보내기 = 휴대폰 공유 창(카톡·문자·인스타 DM 등)
+//  · 사진은 휴대폰 안에서만 만들고 서버로 보내지 않음. 안내선 없이 얼굴만, 거울 화면과 같은 방향(좌우 반전)
+//  · 보정은 밝기·따뜻한 색감·약간의 대비만 (피부·얼굴형 바꾸는 필터 없음: 화장 결과를 그대로 보여 줌)
+//  · 링크 함께 보내기: 사용자가 고름(기억함). 끄면 사진 속 주소도 뺌. 켜면 카톡이 문장을 버리는 휴대폰 대비로 링크를 복사해 둠
+const APP_NAME = "Mirror Mirror on the Phone";
+const appUrl = () => "https://mirrormirroronthephone.com/";          // v5.25: 어디로 접속했든 공식 주소로 보냄
+const shortUrl = () => appUrl().replace(/^https?:\/\//, "").replace(/\/$/, "");
+let shotBase = null, shotBlob = null, shotTarget = null, shotBusy = false;
+function shotLinkPref(){ try { const v = localStorage.getItem("mop_sharelink"); return v === null ? true : v === "1"; } catch(_){ return true; } }
+function shotMsgText(){ const nm = shotBase && shotBase.lookId ? LOOKS[shotBase.lookId].name : "이 메이크업"; return `나 ${nm} 해봤어! ✨ 너도 해 봐 → ${appUrl()}`; }
+function shotStart(lookId){
+  if (shotBusy) return;
+  if (!lastP || performance.now() - lastSeen > 1000){ flash("얼굴이 화면에 보일 때 찍을 수 있어요", 2500); return; }
+  shotBusy = true; const cd = $("#shotCd"); let n = 3;
+  cd.textContent = n; cd.classList.add("show"); speak("3초 뒤에 찍습니다");
+  const iv = setInterval(() => {
+    n--; if (n > 0){ cd.textContent = n; return; }
+    clearInterval(iv); cd.classList.remove("show");
+    const f = document.createElement("canvas"); f.width = snap.width; f.height = snap.height; f.getContext("2d").drawImage(snap, 0, 0);
+    shotBase = {frame: f, P: lastP.map(p => p.slice()), lookId: lookId || look || null};
+    shotTarget = null;
+    const canCmp = !!(regShot && shotBase.lookId);
+    $("#shotCmpL").hidden = !canCmp; $("#shotCmp").checked = false;
+    if (canCmp){ const im = new Image(); im.onload = () => { shotTarget = im; }; im.src = faceImage(regShot.img, regShot.P, LOOKS[shotBase.lookId].steps, 800, 1000); }
+    $("#shotLink").checked = shotLinkPref();
+    shotCompose(); $("#shot").classList.add("show"); shotBusy = false;
+  }, 1000);
 }
+function shotFace(W, H){                                              // 얼굴 중심 4:5, 머리·목까지 여유 있게, 좌우 반전, 영상 밖은 검게
+  const {frame, P} = shotBase, x0r = P[234][0], x1r = P[454][0], y0r = P[10][1], y1r = P[152][1];
+  let h = (y1r-y0r)*1.75, w = h*W/H; if (w < (x1r-x0r)*1.7){ w = (x1r-x0r)*1.7; h = w*H/W; }
+  const cx = (x0r+x1r)/2, cy = (y0r+y1r)/2 - (y1r-y0r)*.05, sx = cx-w/2, sy = cy-h/2;
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const ax = Math.max(0, sx), ay = Math.max(0, sy), bx = Math.min(frame.width, sx+w), by = Math.min(frame.height, sy+h);
+  g.save(); g.translate(W, 0); g.scale(-1, 1);
+  if (bx > ax && by > ay) g.drawImage(frame, ax, ay, bx-ax, by-ay, (ax-sx)/w*W, (ay-sy)/h*H, (bx-ax)/w*W, (by-ay)/h*H);
+  g.restore();
+  const d = g.getImageData(0, 0, W, H), a = d.data;                  // 가벼운 보정: 밝기 +6%, 대비 +4%, 따뜻하게
+  for (let i = 0; i < a.length; i += 4){
+    for (let k = 0; k < 3; k++){ let v = (a[i+k] - 128)*1.04 + 128; v *= 1.06; if (k === 0) v *= 1.03; if (k === 2) v *= .98; a[i+k] = v < 0 ? 0 : v > 255 ? 255 : v; }
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+function shotMark(g, W, H, withUrl){                                  // 오른쪽 아래 작은 표시: 앱 이름 · 룩 이름 · (주소)
+  const nm = shotBase.lookId ? LOOKS[shotBase.lookId].name : "";
+  const l2 = [nm, withUrl ? shortUrl() : ""].filter(Boolean).join(" · ");
+  const f1 = Math.round(H*.028), f2 = Math.round(H*.021), pad = Math.round(H*.016);
+  g.font = `600 ${f1}px sans-serif`; const w1 = g.measureText(APP_NAME).width;
+  g.font = `500 ${f2}px sans-serif`; const w2 = l2 ? g.measureText(l2).width : 0;
+  const bw = Math.max(w1, w2) + pad*2, bh = pad*2 + f1 + (l2 ? f2 + pad*.5 : 0), bx = W - bw - pad, by = H - bh - pad;
+  g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.roundRect ? g.roundRect(bx, by, bw, bh, pad) : g.rect(bx, by, bw, bh); g.fill();
+  g.textAlign = "right"; g.textBaseline = "top";
+  g.fillStyle = "#d4b483"; g.font = `600 ${f1}px sans-serif`; g.fillText(APP_NAME, W - pad*2, by + pad);
+  if (l2){ g.fillStyle = "rgba(255,255,255,.9)"; g.font = `500 ${f2}px sans-serif`; g.fillText(l2, W - pad*2, by + pad + f1 + pad*.5); }
+}
+function shotCompose(){
+  if (!shotBase) return;
+  const withUrl = $("#shotLink").checked, cmp = $("#shotCmp").checked && shotTarget;
+  let c;
+  if (cmp){
+    const PW = 800, PH = 1000, gap = 16; c = document.createElement("canvas"); c.width = PW*2 + gap; c.height = PH; const g = c.getContext("2d");
+    g.fillStyle = "#0b0b0c"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(shotTarget, 0, 0, PW, PH); g.drawImage(shotFace(PW, PH), PW + gap, 0);
+    g.font = `600 ${Math.round(PH*.032)}px sans-serif`; g.textBaseline = "top"; g.textAlign = "left";
+    for (const [t, x] of [["목표 룩", 18], ["내 얼굴", PW + gap + 18]]){ g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(x - 8, 14, g.measureText(t).width + 16, PH*.032 + 14); g.fillStyle = "#fff"; g.fillText(t, x, 21); }
+    shotMark(g, c.width, c.height, withUrl);
+  } else { c = shotFace(1080, 1350); shotMark(c.getContext("2d"), c.width, c.height, withUrl); }
+  $("#shotImg").src = c.toDataURL("image/jpeg", .9);
+  c.toBlob(b => { shotBlob = b; }, "image/jpeg", .9);
+  $("#shotMsg").textContent = withUrl ? `"${shotMsgText()}"` : "사진만 보냅니다 (사진 속 주소도 뺍니다)";
+}
+$("#shotBtn").addEventListener("click", e => { e.stopPropagation(); shotStart(); });
+$("#doneShot").addEventListener("click", e => { e.stopPropagation(); const id = lastLook; $("#doneOk").click(); shotStart(id); });
+$("#shotLink").addEventListener("change", () => { try { localStorage.setItem("mop_sharelink", $("#shotLink").checked ? "1" : "0"); } catch(_){} shotCompose(); });
+$("#shotCmp").addEventListener("change", () => { if ($("#shotCmp").checked && !shotTarget){ flash("비교 사진 준비 중이에요. 잠시 뒤 다시 눌러 주세요", 2000); $("#shotCmp").checked = false; } shotCompose(); });
+$("#shotAgain").addEventListener("click", e => { e.stopPropagation(); const id = shotBase && shotBase.lookId; $("#shot").classList.remove("show"); shotStart(id); });
+$("#shotClose").addEventListener("click", e => { e.stopPropagation(); $("#shot").classList.remove("show"); });
+$("#shot").addEventListener("click", e => e.stopPropagation());
+$("#shotSend").addEventListener("click", async e => {
+  e.stopPropagation(); if (!shotBlob) return;
+  const withUrl = $("#shotLink").checked, text = shotMsgText();
+  const file = new File([shotBlob], "mirror-mirror-on-the-phone.jpg", {type: "image/jpeg"});
+  let copied = false;
+  if (withUrl && navigator.clipboard){ try { await navigator.clipboard.writeText(text); copied = true; } catch(_){} }
+  if (navigator.canShare && navigator.canShare({files: [file]})){
+    try {
+      await navigator.share(withUrl ? {files: [file], text} : {files: [file]});
+      if (copied) flash("링크도 복사해 뒀어요 / 카톡에 문장이 안 보이면 붙여넣기 하세요", 4500);
+    } catch(err){ if (err && err.name !== "AbortError") flash("보내기가 안 돼서 사진을 저장합니다", 2500), shotSave(); }
+  } else { shotSave(); flash(copied ? "사진을 저장했어요 / 링크도 복사해 뒀어요" : "사진을 저장했어요", 3500); }
+});
+function shotSave(){ const a = document.createElement("a"); a.href = URL.createObjectURL(shotBlob); a.download = "mirror-mirror-on-the-phone.jpg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+}   // v5.26: 사진 기능 코드를 앱 코드 블록 안으로 옮김 ($ 등을 함께 씀)
 </script>
 </body>
 </html>
