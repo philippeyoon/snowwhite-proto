@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.21</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.22</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -110,6 +110,9 @@ body:not(.debug) #hud{display:none}
 #lookPanel #lkTip:empty{display:none}
 #lookPanel #lkTurn{color:#fff;font-size:13px;margin:-4px 0 10px;font-weight:600}
 #lookPanel #lkTurn:empty{display:none}
+#lkTime[hidden]{display:none}
+#lkTime{height:6px;border-radius:3px;background:rgba(255,255,255,.15);margin:-4px 0 10px;overflow:hidden}
+#lkTime i{display:block;height:100%;width:0;background:var(--gold);transition:width .1s linear}
 #lookPanel ul{margin:0 0 10px;padding-left:18px;color:#ddd;font-size:14px}
 #lookPanel .nav{display:flex;gap:8px}
 #lookPanel .nav button{flex:1}
@@ -175,7 +178,7 @@ body:not(.debug) #hud{display:none}
 <p class="note">밝은 곳에서 하면 손 인식이 더 정확해요</p>
 <button id="handTipOk" class="on">알겠어요</button></div></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
-<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div class="nav"><button id="lkPrev">이전</button><button id="lkNext" class="on">다음</button></div></div>
+<div id="lookPanel"><div class="top"><span class="name" id="lkName"></span><span class="count" id="lkCount"></span><span class="pos" title="안내 상자 위치"><button data-pos="L">◧ 왼쪽</button><button data-pos="B">⬓ 아래</button><button data-pos="R">◨ 오른쪽</button></span></div><div class="dots" id="lkDots"></div><h3 id="lkTitle"></h3><p id="lkSay"></p><p id="lkTip"></p><p id="lkTurn"></p><div id="lkTime"><i></i></div><div class="nav"><button id="lkPrev">이전</button><button id="lkPause">⏸ 일시정지</button><button id="lkNext" class="on">다음</button></div></div>
 <div id="bar" hidden>
   <button id="reg">자동 얼굴 등록</button>
   <button id="look">룩 선택</button>
@@ -757,10 +760,11 @@ let look = null, lookK = 0, lastLook = null;
 // ---- 음성 안내: 브라우저 내장 읽기 기능 (무료, 기기마다 목소리 다름) ----
 let voiceOn = false;
 const canSpeak = "speechSynthesis" in window;
-function speak(text){
-  if (!voiceOn || !canSpeak) return;
+function speak(text, onEnd){
+  if (!voiceOn || !canSpeak){ if (onEnd) onEnd(false); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
+  if (onEnd){ let fired = false; const f = () => { if (!fired){ fired = true; onEnd(true); } }; u.onend = f; u.onerror = f; setTimeout(f, 12000); }
   u.lang = "ko-KR"; u.rate = 0.95;
   const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith("ko"));
   if (v) u.voice = v;
@@ -1099,19 +1103,52 @@ function turnNow(){
 // 나누어 바르기: 단계마다 몇 번에 나눠 바를지 (룩 데이터에 coats가 있으면 그 값, 없으면 부위 기본값)
 const COATS = {brow:3, shadow:2, liner:1, blush:2, contour:2, lip:2};
 const coatsOf = st => st.coats || COATS[st.part] || 1;
-const coatsSay = c => c === 1 ? "한 번에 얇게 그리세요" : `${c}회에 나누어 바르세요`;
+const coatsSay = c => c === 1 ? "한 번에 칠합니다" : `${c}회 나누어 칠합니다`;
 function stepDone(){
   const st = LOOKS[look].steps[lookK], c = coatsOf(st), t = turnNow();
   return PAIRED.has(st.part) ? (t.n.L >= c && t.n.R >= c) : t.n.C >= c;
 }
 function turnText(){
   if (!look || lookK < 0) return "";
-  const st = LOOKS[look].steps[lookK], c = coatsOf(st), t = turnNow(), nm = x => x === "R" ? "오른쪽" : "왼쪽", m = v => Math.min(v, c);
-  if (!PAIRED.has(st.part)) return `${coatsSay(c)} · ${m(t.n.C)}/${c}` + (stepDone() ? " · 충분합니다 ✓" : "");
-  const head = `${coatsSay(c)} · 화면 왼쪽 ${m(t.n.L)}/${c} · 오른쪽 ${m(t.n.R)}/${c}`;
-  return head + (stepDone() ? " · 충분합니다 ✓ 다음으로" : ` → 이번엔 화면 ${nm(t.side)}`);
+  const st = LOOKS[look].steps[lookK], c = coatsOf(st), t = turnNow(), nm = x => x === "R" ? "오른쪽" : "왼쪽";
+  if (stepDone()) return `${coatsSay(c)} · 다 됐어요 ✓ 다음 단계로 넘어가세요`;
+  if (!tm.running) return `${coatsSay(c)} · 준비…`;
+  return coatsSay(c) + (PAIRED.has(st.part) ? ` · 지금: 화면 ${nm(t.side)}` : "") + (tm.paused ? " · 일시정지" : "");
 }
-function onStroke(side){                                             // 손을 뗄 때마다: 그린 쪽 횟수 +1, 차례는 반대쪽으로
+// ---- v5.22 시간으로 번갈아 칠하기: 손 인식으로 횟수를 세지 않고, 정해진 시간마다 화면 왼쪽 → 오른쪽 → 왼쪽 … ----
+//  · 좌우 있는 부위: 왼쪽·오른쪽을 '나누어 칠할 횟수'만큼 왕복 / 입술: 횟수만큼 반복
+//  · 단계 설명(음성)이 끝난 뒤 시작, 일시정지 가능, 다 끝나면 다음 단계로 자동으로 넘기지 않고 기다림
+const SECS = {brow:8, shadow:10, liner:12, blush:6, contour:6, lip:10};   // 한쪽(한 번) 칠하는 시간(초) — 써 보고 조정
+const secsOf = st => st.secs || SECS[st.part] || 8;
+let tm = {key:null, running:false, paused:false, segT0:0, pausedAt:0, idx:0, total:1};
+function timerReset(){
+  const st = LOOKS[look].steps[lookK], c = coatsOf(st);
+  tm = {key: look + ":" + lookK, running:false, paused:false, segT0:0, pausedAt:0, idx:0, total: PAIRED.has(st.part) ? c*2 : c};
+  $("#lkPause").textContent = "⏸ 일시정지"; $("#lkPause").hidden = false; $("#lkTime").hidden = false;
+}
+function timerStart(key){ if (tm.key !== key || tm.running) return; tm.running = true; tm.segT0 = performance.now(); $("#lkTurn").textContent = turnText(); }
+function timerTick(){
+  const bar = $("#lkTime i");
+  if (!look || lookK < 0 || tm.key !== look + ":" + lookK){ bar.style.width = "0"; return; }
+  if (stepDone()){ bar.style.width = "0"; return; }
+  const st = LOOKS[look].steps[lookK], dur = secsOf(st)*1000;
+  if (!tm.running){ bar.style.width = "100%"; return; }
+  const now = tm.paused ? tm.pausedAt : performance.now(), left = Math.max(0, 1 - (now - tm.segT0)/dur);
+  bar.style.width = (left*100).toFixed(1) + "%";
+  if (tm.paused || left > 0) return;
+  // 한쪽(한 번) 끝 → 횟수 기록하고 반대쪽으로
+  const t = turnNow(), paired = PAIRED.has(st.part);
+  if (paired){ t.n[t.side]++; t.side = t.side === "R" ? "L" : "R"; } else t.n.C++;
+  tm.idx++; tm.segT0 = performance.now();
+  $("#lkTurn").textContent = turnText();
+  if (stepDone()){
+    $("#lkPause").hidden = true; $("#lkTime").hidden = true;
+    flash("다 됐어요 / 다음 단계로 넘어가세요 (화면을 톡 치거나 '다음')", 4000); speak("다 됐어요. 다음 단계로 넘어가세요.");
+  } else speak(paired ? (t.side === "R" ? "오른쪽" : "왼쪽") : "한 번 더");
+}
+setInterval(timerTick, 100);
+function onStroke(side){                                             // v5.22: 시간 방식으로 바뀌어 횟수 세기에 쓰지 않음 (손 인식 결과는 남겨 둠)
+  return;
   if (!look || lookK < 0) return;
   const st = LOOKS[look].steps[lookK], t = turnNow(), was = stepDone();
   if (PAIRED.has(st.part)){ if (!side) return; t.n[side]++; t.side = side === "R" ? "L" : "R"; }
@@ -1227,11 +1264,12 @@ function showLook(){
     $("#lkTitle").textContent = "준비물"; $("#lkTurn").textContent = "";
     $("#lkSay").innerHTML = "<ul>" + L.prep.map(x => `<li>${x}</li>`).join("") + "</ul>";
     $("#lkTip").textContent = "손을 얼굴에 대면 안내선이 그 자리에 고정되고, 손을 얼굴에서 떼면 다시 내 얼굴에 맞춰 확인해요. 화면 아무 곳이나 톡 치면 다음 단계로 넘어가요.";
-    $("#lkNext").textContent = "시작";
+    $("#lkNext").textContent = "시작"; $("#lkPause").hidden = true; $("#lkTime").hidden = true; tm.key = null;
     speak(`${L.name}. 준비물을 꺼내 주세요. ${L.prep.join(", ")}. 손을 얼굴에 대면 안내선이 고정되고, 손을 떼면 다시 맞춰 확인합니다.`);
     return;
   }
   const s = L.steps[lookK];
+  turn.key = null; turnNow(); timerReset();                          // v5.22: 단계에 들어올 때마다 화면 왼쪽부터 새로
   $("#lkCount").textContent = `${lookK+1} / ${L.steps.length}`;
   $("#lkTitle").textContent = s.title; $("#lkSay").textContent = s.say;
   $("#lkTip").textContent = s.tip ? "팁 · " + s.tip : "";
@@ -1239,7 +1277,8 @@ function showLook(){
   $("#lkDots").innerHTML = L.steps.map((_,k) => `<i class="${k<lookK?"done":k===lookK?"now":""}"></i>`).join("");
   $("#lkNext").textContent = lookK === L.steps.length-1 ? "완성" : "다음";
   step = s.zoom; // 확대가 켜져 있으면 이 단계 부위로 이동
-  speak(`${lookK+1}단계, ${s.title}. ${s.say} ${coatsSay(coatsOf(s))}. ${s.tip||""}`);
+  const key = tm.key, sayFirst = PAIRED.has(s.part) ? " 화면 왼쪽부터 시작합니다." : "";
+  speak(`${lookK+1}단계, ${s.title}. ${s.say} ${coatsSay(coatsOf(s))}.${sayFirst}`, spoke => setTimeout(() => timerStart(key), spoke ? 300 : 1500));
 }
 
 const snap = document.createElement("canvas"), sctx = snap.getContext("2d");
@@ -1638,6 +1677,12 @@ $("#voice").addEventListener("click", e => {
   } else speechSynthesis.cancel();
 });
 $("#lkPrev").addEventListener("click", () => { if (lookK > 0){ lookK--; showLook(); } });
+$("#lkPause").addEventListener("click", e => {                     // v5.22 일시정지 / 계속 (화면 톡 = 다음으로 번지지 않게)
+  e.stopPropagation(); if (!tm.running) return;
+  if (!tm.paused){ tm.paused = true; tm.pausedAt = performance.now(); e.currentTarget.textContent = "▶ 계속"; }
+  else { tm.segT0 += performance.now() - tm.pausedAt; tm.paused = false; e.currentTarget.textContent = "⏸ 일시정지"; }
+  $("#lkTurn").textContent = turnText();
+});
 // 화장품 묻은 손으로도: 거울 화면 아무 곳이나 톡 치면 다음 단계
 $("#stage").addEventListener("click", () => { if (dragged){ dragged = false; return; } if (look && !$("#done").classList.contains("show")) $("#lkNext").click(); });
 $("#lkNext").addEventListener("click", () => {
