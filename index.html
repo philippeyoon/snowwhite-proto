@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.14</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.15</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -1017,7 +1017,7 @@ function noseFrame(){
   return {loc: p => [((p[0]-t[0])*ex[0]+(p[1]-t[1])*ex[1])/LL, ((p[0]-t[0])*dn[0]+(p[1]-t[1])*dn[1])/LL],
           w: q => [t[0]+(ex[0]*q[0]+dn[0]*q[1])*LL, t[1]+(ex[1]*q[0]+dn[1]*q[1])*LL]};
 }
-let lipShape = null, lipShapeHist = [];
+let lipShape = null, lipShapeHist = [], lipOpenS = 0;
 function drawLipMap(S, unit){
   if (!lastP) return;
   const F = noseFrame(), L = i => F.loc(out[i] || lastP[i]);
@@ -1033,11 +1033,16 @@ function drawLipMap(S, unit){
       for (const k of ["top","bot","nose"]) lipShape[k] = m(lipShape[k], o[k]); }
   }
   const M = lipShape; if (!M) return;
-  const sR = Math.sign(L(61)[0]) || -1, W = (x, y) => F.w([x, y]), c = M.c, pk = M.pk, lo = M.lo;
+  // v5.15: 입을 벌리면 아랫입술이 내려간 만큼 아랫입술 3점·높이선도 같이 내려감
+  //  (모양은 다문 입에서 배운 그대로 두고, 지금 아랫입술 가운데(17번 점)가 배운 위치보다 내려간 만큼만 옮김. 작은 떨림은 무시)
+  const dyNow = Math.max(0, L(17)[1] - M.bot);
+  lipOpenS += ((dyNow < .01 ? 0 : dyNow) - lipOpenS) * .5;
+  const dy = lipOpenS;
+  const sR = Math.sign(L(61)[0]) || -1, W = (x, y) => F.w([x, y]), c = M.c, pk = M.pk, lo = {X: M.lo.X, Y: M.lo.Y + dy}, bot = M.bot + dy;
   // 선 끝점 8개 + 점 8개 (영상 좌표): 세로 가운데선은 콧날 선의 연장선
-  const live = [W(0, M.nose - .1), W(0, M.bot + .25), W(-c.X-.15, c.Y), W(c.X+.15, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
+  const live = [W(0, M.nose - .1), W(0, bot + .25), W(-c.X-.15, c.Y), W(c.X+.15, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
                 W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, M.top),     // 윗입술 5점
-                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, M.bot)];                                      // 아랫입술 3점
+                W(sR*lo.X, lo.Y), W(-sR*lo.X, lo.Y), W(0, bot)];                                        // 아랫입술 3점 (입 벌린 만큼 내려감)
   const P2 = rigidPts(RG.lip, "lip", live).map(toScr);
   const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
   ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1.3; ctx.setLineDash([3,4]);
