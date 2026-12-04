@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.15</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.16</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -1017,7 +1017,7 @@ function noseFrame(){
   return {loc: p => [((p[0]-t[0])*ex[0]+(p[1]-t[1])*ex[1])/LL, ((p[0]-t[0])*dn[0]+(p[1]-t[1])*dn[1])/LL],
           w: q => [t[0]+(ex[0]*q[0]+dn[0]*q[1])*LL, t[1]+(ex[1]*q[0]+dn[1]*q[1])*LL]};
 }
-let lipShape = null, lipShapeHist = [], lipOpenS = 0;
+let lipShape = null, lipShapeHist = [], lipOpenS = 0, lipCornS = {X:0, Y:0};
 function drawLipMap(S, unit){
   if (!lastP) return;
   const F = noseFrame(), L = i => F.loc(out[i] || lastP[i]);
@@ -1038,7 +1038,11 @@ function drawLipMap(S, unit){
   const dyNow = Math.max(0, L(17)[1] - M.bot);
   lipOpenS += ((dyNow < .01 ? 0 : dyNow) - lipOpenS) * .5;
   const dy = lipOpenS;
-  const sR = Math.sign(L(61)[0]) || -1, W = (x, y) => F.w([x, y]), c = M.c, pk = M.pk, lo = {X: M.lo.X, Y: M.lo.Y + dy}, bot = M.bot + dy;
+  // v5.16: 입꼬리 2점도 입을 벌리면 실제 입꼬리(61·291번 점)를 따라감 — 벌린 정도만큼 섞어서, 다문 입에서는 배운 자리 그대로 (떨림 없음)
+  const cLive = {X: (Math.abs(L(61)[0]) + Math.abs(L(291)[0]))/2, Y: (L(61)[1] + L(291)[1])/2};
+  const wc = Math.min(1, dy / .03);
+  lipCornS.X += ((cLive.X - M.c.X)*wc - lipCornS.X) * .5; lipCornS.Y += ((cLive.Y - M.c.Y)*wc - lipCornS.Y) * .5;
+  const sR = Math.sign(L(61)[0]) || -1, W = (x, y) => F.w([x, y]), c = {X: M.c.X + lipCornS.X, Y: M.c.Y + lipCornS.Y}, pk = M.pk, lo = {X: M.lo.X, Y: M.lo.Y + dy}, bot = M.bot + dy;
   // 선 끝점 8개 + 점 8개 (영상 좌표): 세로 가운데선은 콧날 선의 연장선
   const live = [W(0, M.nose - .1), W(0, bot + .25), W(-c.X-.15, c.Y), W(c.X+.15, c.Y), W(-pk.X, pk.Y), W(pk.X, pk.Y), W(-lo.X, lo.Y), W(lo.X, lo.Y),
                 W(sR*c.X, c.Y), W(-sR*c.X, c.Y), W(sR*pk.X, pk.Y), W(-sR*pk.X, pk.Y), W(0, M.top),     // 윗입술 5점
