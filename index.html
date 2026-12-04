@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.8</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.9</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -89,7 +89,7 @@ body:not(.debug) #hud{display:none}
 #tryBar .nav{display:flex;gap:8px}
 #tryBar .nav button{flex:1}
 #lookPick h3{margin:0 0 10px;font-size:17px;font-weight:600}
-#lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+#lookList{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;max-height:56vh;overflow:auto}
 #lookList button{display:flex;justify-content:space-between;align-items:center;text-align:left;border-radius:14px;padding:10px 14px;min-height:56px}
 #lookPick.pv #lookList{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:62vh;overflow:auto}
 #lookPick.pv #lookList button{flex-direction:column;align-items:stretch;padding:6px;gap:6px;position:relative}
@@ -567,6 +567,145 @@ const LOOKS = {
       {part:"contour", zoom:"contour", title:"선명한 쉐딩",   say:"광대 아래 선을 따라 길게 쓸어 주세요.",                     tip:"바깥에서 안쪽으로. 경계는 빈 브러시로 풀어 주세요.", color:"rgba(110,75,55,.40)", len:.55},
       {part:"blush",   zoom:"cheek",   title:"브론즈 블러셔", say:"광대뼈 위를 사선으로 가볍게 쓸어 주세요.",                  tip:"쉐딩과 겹치지 않게 그 위쪽으로만.", color:"rgba(200,120,95,.25)", size:.9},
       {part:"lip",     zoom:"lip",     title:"딥 레드 립",    say:"립라이너로 윤곽부터 그린 뒤 안쪽을 채워 주세요.",            tip:"진한 색일수록 윤곽 먼저. 넘친 곳은 면봉으로 바로.", color:"rgba(150,30,45,.48)"}
+    ]
+  },
+
+  // ===== 크리스마스 베타 룩 12개 (v5.9 추가) =====
+  // 일반 메이크업 상식으로 잡은 초안. 반응이 약한 룩은 내리고, 피드백 받아 고침.
+  xmas_snow_glow: {
+    name: "Snow Glow", xmas: true, desc: "맑고 촉촉한 홀리데이 기본, 4단계",
+    prep: ["아이브로우 펜슬(갈색)", "펄 샴페인 섀도", "누드 핑크 블러셔와 브러시", "누드 핑크 립밤 또는 틴트"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"부드러운 눈썹", say:"금색 띠 안의 빈 곳만 아주 연하게 채워 주세요.",        tip:"눈썹 앞머리는 거의 건드리지 않아요. 그래야 얼굴이 맑아 보여요.", color:"rgba(125,95,70,.22)", w:.06},
+      {part:"shadow", zoom:"eye",   title:"샴페인 펄",     say:"점선 안에 펄 섀도를 손가락으로 한 번 톡 얹어 주세요.",  tip:"문지르지 말고 톡톡. 그래야 펄이 살아 있어요.", color:"rgba(240,215,180,.30)", h:.30},
+      {part:"blush",  zoom:"cheek", title:"누드 핑크 볼",  say:"타원 안에서 아주 가볍게 두드려 주세요.",               tip:"브러시를 손등에 한 번 털고 시작해요.", color:"rgba(235,165,165,.22)", size:.8},
+      {part:"lip",    zoom:"lip",   title:"촉촉한 입술",   say:"입술 가운데에 바르고 손가락으로 바깥까지 펴 주세요.",   tip:"윤곽선을 또렷하게 그리지 않아야 촉촉해 보여요.", color:"rgba(215,135,135,.25)"}
+    ]
+  },
+  xmas_classic_red: {
+    name: "Classic Red Lip", xmas: true, desc: "레드 립 하나로 끝내는 파티, 4단계",
+    prep: ["아이브로우 펜슬", "베이지 섀도", "블랙 아이라이너", "트루 레드 립스틱과 립라이너", "면봉"],
+    steps: [
+      {part:"brow",   zoom:"brow", title:"정돈된 눈썹",   say:"금색 띠 안을 짧은 결로 채워 주세요.",                  tip:"양쪽을 번갈아 조금씩 그려요.", color:"rgba(105,75,55,.32)", w:.07},
+      {part:"shadow", zoom:"eye",  title:"베이지 베이스", say:"점선 안에 베이지를 얇게 펴 주세요. 눈은 조용하게.",     tip:"입술이 주인공이에요. 눈은 연하게 둡니다.", color:"rgba(205,170,140,.25)", h:.30},
+      {part:"liner",  zoom:"eye",  title:"짧은 꼬리 라인", say:"속눈썹 사이를 메우고 꼬리는 살짝만 빼 주세요.",       tip:"점 세 개 찍고 이은 뒤, 꼬리는 마지막에.", color:"rgba(25,20,20,.80)", w:.012, wing:.14, lift:.25},
+      {part:"lip",    zoom:"lip",  title:"트루 레드 립",  say:"립라이너로 윤곽을 먼저 그리고 안쪽을 채워 주세요.",     tip:"레드는 넘치면 바로 보여요. 넘친 곳은 면봉으로 즉시.", color:"rgba(185,25,35,.50)"}
+    ]
+  },
+  xmas_candy_cane: {
+    name: "Candy Cane", xmas: true, free: true, desc: "귀엽고 발랄하게, 5단계 · 무료",
+    prep: ["아이브로우 펜슬", "연핑크 섀도", "갈색 아이라이너", "핑크 블러셔와 브러시", "핑크 틴트"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"일자 느낌 눈썹", say:"금색 띠 안을 둥글고 연하게 채워 주세요.",                tip:"꼬리를 길게 빼지 않아야 귀여워 보여요.", color:"rgba(130,100,75,.25)", w:.065},
+      {part:"shadow", zoom:"eye",   title:"연핑크 눈두덩",  say:"점선 안에 연핑크를 넓고 얇게 펴 주세요.",                 tip:"얇게 한 겹. 모자라면 한 번 더.", color:"rgba(245,170,185,.26)", h:.35},
+      {part:"liner",  zoom:"eye",   title:"동그란 라인",    say:"속눈썹 사이만 메우고 꼬리는 빼지 않습니다.",             tip:"꼬리를 빼지 않으면 눈이 동그랗게 보여요.", color:"rgba(90,60,45,.55)", w:.010, wing:.06, lift:.10},
+      {part:"blush",  zoom:"cheek", title:"사과 볼",        say:"웃었을 때 볼록 올라오는 곳, 타원 안을 톡톡 두드려 주세요.", tip:"평소보다 조금 진해도 괜찮은 룩이에요.", color:"rgba(245,130,155,.32)", size:.85},
+      {part:"lip",    zoom:"lip",   title:"핑크 틴트",      say:"입술 안쪽에 바르고 바깥으로 펴 주세요.",                 tip:"안쪽을 진하게, 바깥은 흐리게.", color:"rgba(235,95,130,.32)"}
+    ]
+  },
+  xmas_mistletoe: {
+    name: "Mistletoe Date", xmas: true, desc: "크리스마스 데이트, 5단계",
+    prep: ["아이브로우 펜슬", "로즈 브라운 섀도", "갈색 아이라이너", "코랄 블러셔와 브러시", "코랄 립스틱"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"자연스러운 눈썹", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요.",            tip:"양쪽을 번갈아 조금씩.", color:"rgba(115,85,60,.28)", w:.065},
+      {part:"shadow", zoom:"eye",   title:"로즈 브라운",    say:"점선 안에 로즈 브라운을 넓게 펴 주세요. 위로 갈수록 흐리게.", tip:"쌍꺼풀 라인 근처가 가장 진하게.", color:"rgba(175,115,105,.30)", h:.38},
+      {part:"liner",  zoom:"eye",   title:"부드러운 꼬리",  say:"속눈썹 사이를 메우고 꼬리를 살짝 내려 빼 주세요.",       tip:"꼬리가 아래로 향하면 순한 인상이 돼요.", color:"rgba(80,55,45,.65)", w:.012, wing:.16, lift:.10},
+      {part:"blush",  zoom:"cheek", title:"코랄 볼",        say:"타원 안에서 가볍게 두드려 주세요.",                     tip:"브러시를 털고 시작해요.", color:"rgba(240,140,120,.26)", size:.85},
+      {part:"lip",    zoom:"lip",   title:"코랄 립",        say:"입술 안쪽부터 바르고 경계를 손가락으로 펴 주세요.",       tip:"윤곽선을 넘지 않게.", color:"rgba(225,105,95,.34)"}
+    ]
+  },
+  xmas_office_party: {
+    name: "Office Holiday Party", xmas: true, desc: "단정하지만 화사한 회사 파티, 6단계",
+    prep: ["아이브로우 펜슬", "소프트 골드 섀도", "브라운 아이라이너", "쉐딩 파우더와 브러시", "피치 블러셔", "MLBB 립스틱"],
+    steps: [
+      {part:"brow",    zoom:"brow",     title:"정돈된 눈썹",  say:"금색 띠 안을 짧은 결로 채워 주세요.",                 tip:"양쪽을 번갈아 조금씩.", color:"rgba(110,80,55,.32)", w:.07},
+      {part:"shadow",  zoom:"eye",      title:"소프트 골드",  say:"점선 안에 골드를 손가락으로 얇게 펴 주세요.",          tip:"회사 자리이니 반짝임은 한 겹만.", color:"rgba(220,185,120,.28)", h:.32},
+      {part:"liner",   zoom:"eye",      title:"얇은 라인",    say:"속눈썹 사이를 얇게 메우고 꼬리는 살짝만.",            tip:"점 세 개 찍고 이어 주세요.", color:"rgba(60,40,30,.70)", w:.011, wing:.12, lift:.22},
+      {part:"contour", zoom:"contour",  title:"가벼운 쉐딩",  say:"광대 아래 짧은 선을 따라 아주 연하게 쓸어 주세요.",    tip:"바깥에서 안쪽으로.", color:"rgba(120,90,60,.28)", len:.35},
+      {part:"blush",   zoom:"cheek",    title:"피치 볼",      say:"타원 안에서 가볍게 두드려 주세요.",                   tip:"쉐딩과 겹치지 않게 그 위쪽으로.", color:"rgba(245,160,130,.25)", size:.85},
+      {part:"lip",     zoom:"lip",      title:"MLBB 립",      say:"입술 안쪽부터 바르고 바깥으로 펴 주세요.",             tip:"내 입술보다 한 톤 진한 색이 가장 자연스러워요.", color:"rgba(185,105,100,.33)"}
+    ]
+  },
+  xmas_golden_star: {
+    name: "Golden Star", xmas: true, desc: "골드 글리터 포인트 아이, 6단계",
+    prep: ["아이브로우 펜슬", "브라운 섀도", "골드 글리터 섀도", "브라운 아이라이너", "피치 블러셔", "누드 립스틱"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"또렷한 눈썹",   say:"금색 띠 안을 꼬리까지 채워 주세요.",                      tip:"꼬리 끝 점을 먼저 찍으면 양쪽 길이가 맞아요.", color:"rgba(100,70,50,.35)", w:.075},
+      {part:"shadow", zoom:"eye",   title:"브라운 베이스", say:"점선 안에 브라운을 넓게 깔아 주세요. 위로 갈수록 흐리게.", tip:"연한 색 먼저, 반짝이는 건 다음 단계에서.", color:"rgba(150,105,75,.28)", h:.42},
+      {part:"shadow", zoom:"eye",   title:"골드 글리터",   say:"눈 가운데, 좁은 점선 안에 골드를 톡 얹어 주세요.",        tip:"손가락으로 톡톡. 문지르면 가루가 볼에 떨어져요.", color:"rgba(235,195,95,.40)", h:.22},
+      {part:"liner",  zoom:"eye",   title:"브라운 라인",   say:"속눈썹 사이를 메우고 꼬리를 위로 빼 주세요.",              tip:"꼬리 끝점부터 찍고 이어 주세요.", color:"rgba(70,45,30,.75)", w:.013, wing:.22, lift:.35},
+      {part:"blush",  zoom:"cheek", title:"피치 볼",       say:"타원 안에서 가볍게 두드려 주세요.",                       tip:"떨어진 글리터는 이 단계 전에 빈 브러시로 털어 주세요.", color:"rgba(245,160,130,.24)", size:.85},
+      {part:"lip",    zoom:"lip",   title:"누드 립",       say:"입술 전체에 고르게 발라 주세요.",                          tip:"눈이 반짝이니 입술은 차분하게.", color:"rgba(200,130,115,.30)"}
+    ]
+  },
+  xmas_winter_berry: {
+    name: "Winter Berry", xmas: true, desc: "성숙한 저녁 룩, 7단계",
+    prep: ["아이브로우 펜슬", "로즈 섀도", "플럼 섀도", "블랙 아이라이너", "쉐딩 파우더와 브러시", "베리 블러셔", "버건디 립스틱과 립라이너", "면봉"],
+    steps: [
+      {part:"brow",    zoom:"brow",    title:"또렷한 눈썹",  say:"금색 띠 안을 꼬리까지 선명하게 채워 주세요.",            tip:"꼬리 끝 점을 먼저 찍어요.", color:"rgba(85,60,45,.38)", w:.08},
+      {part:"shadow",  zoom:"eye",     title:"로즈 베이스",  say:"점선 안에 로즈를 넓게 깔아 주세요.",                     tip:"연한 색 먼저.", color:"rgba(190,120,125,.28)", h:.48},
+      {part:"shadow",  zoom:"eye",     title:"플럼 포인트",  say:"쌍꺼풀 라인 안쪽만 플럼으로 덮어 주세요.",               tip:"세 번에 나눠 조금씩 진하게.", color:"rgba(110,50,75,.38)", h:.26},
+      {part:"liner",   zoom:"eye",     title:"윙 라인",      say:"눈꼬리에서 금색 선 끝까지 위로 빼 주세요.",               tip:"양쪽 끝점부터 맞추고 이어 주세요.", color:"rgba(25,15,20,.82)", w:.015, wing:.32, lift:.42},
+      {part:"contour", zoom:"contour", title:"쉐딩",         say:"광대 아래 선을 따라 쓸어 주세요.",                       tip:"바깥에서 안쪽으로. 경계는 빈 브러시로.", color:"rgba(110,75,60,.36)", len:.50},
+      {part:"blush",   zoom:"cheek",   title:"베리 볼",      say:"광대뼈 위를 사선으로 가볍게 쓸어 주세요.",               tip:"진한 입술과 맞추려면 볼은 아주 연하게.", color:"rgba(180,80,105,.22)", size:.85},
+      {part:"lip",     zoom:"lip",     title:"버건디 립",    say:"립라이너로 윤곽부터 그린 뒤 안쪽을 채워 주세요.",         tip:"진한 색일수록 윤곽 먼저. 넘친 곳은 면봉으로.", color:"rgba(120,25,50,.50)"}
+    ]
+  },
+  xmas_midnight_mass: {
+    name: "Midnight Mass", xmas: true, desc: "차분하고 우아한 이브, 5단계",
+    prep: ["아이브로우 펜슬", "토프 섀도", "브라운 아이라이너", "로즈 블러셔와 브러시", "딥 로즈 립스틱"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"단정한 눈썹",  say:"금색 띠 안을 짧은 결로 채워 주세요.",                    tip:"양쪽을 번갈아 조금씩.", color:"rgba(105,80,60,.30)", w:.07},
+      {part:"shadow", zoom:"eye",   title:"토프 섀도",    say:"점선 안에 토프를 넓고 얇게 펴 주세요.",                   tip:"회색빛 갈색이라 차분해 보여요. 한 겹씩.", color:"rgba(150,130,115,.30)", h:.38},
+      {part:"liner",  zoom:"eye",   title:"얇은 라인",    say:"속눈썹 사이만 얇게 메워 주세요.",                         tip:"점 세 개 찍고 이어 주세요.", color:"rgba(70,50,40,.65)", w:.011, wing:.10, lift:.18},
+      {part:"blush",  zoom:"cheek", title:"로즈 볼",      say:"타원 안에서 아주 가볍게 두드려 주세요.",                  tip:"티가 날 듯 말 듯이 좋아요.", color:"rgba(215,130,140,.20)", size:.8},
+      {part:"lip",    zoom:"lip",   title:"딥 로즈 립",   say:"입술 안쪽부터 바르고 경계를 정리해 주세요.",               tip:"윤곽선을 넘지 않게.", color:"rgba(170,75,95,.38)"}
+    ]
+  },
+  xmas_silent_smoky: {
+    name: "Silent Night Smoky", xmas: true, desc: "은은한 스모키, 7단계",
+    prep: ["아이브로우 펜슬", "실버 섀도", "차콜 섀도", "블랙 아이라이너", "쉐딩 파우더와 브러시", "누드 블러셔", "누드 로즈 립스틱"],
+    steps: [
+      {part:"brow",    zoom:"brow",    title:"또렷한 눈썹",  say:"금색 띠 안을 꼬리까지 채워 주세요.",                     tip:"꼬리 끝 점을 먼저 찍어요.", color:"rgba(80,65,55,.38)", w:.075},
+      {part:"shadow",  zoom:"eye",     title:"실버 베이스",  say:"점선 안에 실버를 넓게 깔아 주세요.",                     tip:"연한 색 먼저.", color:"rgba(200,200,210,.28)", h:.50},
+      {part:"shadow",  zoom:"eye",     title:"차콜 그라데이션", say:"쌍꺼풀 라인 안쪽만 차콜로 덮고 위로 흐리게 풀어 주세요.", tip:"세 번에 나눠 진하게. 경계는 빈 브러시로.", color:"rgba(60,60,70,.40)", h:.28},
+      {part:"liner",   zoom:"eye",     title:"번진 라인",    say:"속눈썹 사이를 메우고 꼬리를 짧게 빼 주세요.",             tip:"선 위를 면봉으로 살짝 문지르면 스모키가 자연스러워요.", color:"rgba(25,25,30,.80)", w:.016, wing:.20, lift:.30},
+      {part:"contour", zoom:"contour", title:"쉐딩",         say:"광대 아래 선을 따라 쓸어 주세요.",                       tip:"바깥에서 안쪽으로.", color:"rgba(110,85,70,.34)", len:.48},
+      {part:"blush",   zoom:"cheek",   title:"누드 볼",      say:"타원 안에서 아주 가볍게.",                               tip:"눈이 진하니 볼은 거의 안 보이게.", color:"rgba(210,150,135,.18)", size:.8},
+      {part:"lip",     zoom:"lip",     title:"누드 로즈 립", say:"입술 전체에 고르게 발라 주세요.",                         tip:"스모키에는 입술을 차분하게.", color:"rgba(190,120,115,.30)"}
+    ]
+  },
+  xmas_hijab_glam: {
+    name: "Hijab Holiday Glam", xmas: true, desc: "히잡과 어울리는 눈 중심 룩, 6단계",
+    prep: ["아이브로우 펜슬", "브론즈 섀도", "딥 브라운 섀도", "블랙 아이라이너", "피치 블러셔", "누드 립스틱"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"선명한 눈썹",   say:"금색 띠 안을 꼬리까지 선명하게 채워 주세요.",            tip:"히잡이 이마를 덮으니 눈썹이 얼굴의 테두리가 돼요.", color:"rgba(75,50,35,.42)", w:.08},
+      {part:"shadow", zoom:"eye",   title:"브론즈 베이스", say:"점선 안에 브론즈를 넓게 깔아 주세요.",                    tip:"연한 색 먼저.", color:"rgba(185,130,85,.30)", h:.48},
+      {part:"shadow", zoom:"eye",   title:"딥 브라운",     say:"쌍꺼풀 라인 안쪽만 딥 브라운으로 덮어 주세요.",           tip:"세 번에 나눠 조금씩.", color:"rgba(90,55,40,.38)", h:.26},
+      {part:"liner",  zoom:"eye",   title:"긴 윙 라인",    say:"눈꼬리에서 금색 선 끝까지 길게 빼 주세요.",               tip:"양쪽 끝점부터 맞추세요.", color:"rgba(20,15,15,.85)", w:.016, wing:.40, lift:.42},
+      {part:"blush",  zoom:"cheek", title:"피치 볼",       say:"타원 안에서 가볍게 두드려 주세요.",                       tip:"브러시를 털고 시작해요.", color:"rgba(240,155,125,.24)", size:.85},
+      {part:"lip",    zoom:"lip",   title:"누드 립",       say:"입술 전체에 고르게 발라 주세요.",                          tip:"눈이 주인공이니 입술은 차분하게.", color:"rgba(195,125,110,.32)"}
+    ]
+  },
+  xmas_lunar_red: {
+    name: "Lunar Red", xmas: true, desc: "크리스마스부터 설날까지 레드 포인트, 5단계",
+    prep: ["아이브로우 펜슬", "웜 베이지 섀도", "레드 아이라이너(또는 레드 섀도와 얇은 브러시)", "코랄 블러셔와 브러시", "레드 틴트"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"자연스러운 눈썹", say:"금색 띠 안의 빈 곳만 채워 주세요.",                      tip:"양쪽을 번갈아 조금씩.", color:"rgba(115,85,60,.28)", w:.065},
+      {part:"shadow", zoom:"eye",   title:"웜 베이지",      say:"점선 안에 웜 베이지를 얇게 펴 주세요.",                  tip:"레드 라인을 위한 바탕이에요. 연하게.", color:"rgba(215,170,135,.26)", h:.32},
+      {part:"liner",  zoom:"eye",   title:"레드 라인",      say:"속눈썹 위로 얇게 그리고 꼬리를 살짝 빼 주세요.",          tip:"처음엔 얇게. 레드는 두꺼우면 눈이 피곤해 보여요.", color:"rgba(200,40,45,.70)", w:.012, wing:.18, lift:.28},
+      {part:"blush",  zoom:"cheek", title:"코랄 볼",        say:"타원 안에서 가볍게 두드려 주세요.",                       tip:"브러시를 털고 시작해요.", color:"rgba(240,130,110,.26)", size:.85},
+      {part:"lip",    zoom:"lip",   title:"레드 틴트",      say:"입술 안쪽에 바르고 바깥으로 펴 주세요.",                  tip:"안쪽은 진하게, 바깥은 흐리게.", color:"rgba(205,45,55,.36)"}
+    ]
+  },
+  xmas_tropical: {
+    name: "Tropical Christmas", xmas: true, desc: "더운 날씨에 가볍고 오래가게, 4단계",
+    prep: ["아이브로우 펜슬(워터프루프)", "피치 섀도", "브론즈 블러셔와 브러시", "피치 틴트"],
+    steps: [
+      {part:"brow",   zoom:"brow",  title:"가벼운 눈썹",  say:"금색 띠 안의 빈 곳만 연하게 채워 주세요.",               tip:"땀에 번지지 않게 워터프루프 제품이 좋아요.", color:"rgba(120,90,65,.24)", w:.06},
+      {part:"shadow", zoom:"eye",   title:"피치 섀도",    say:"점선 안에 피치를 손가락으로 얇게 펴 주세요.",             tip:"더운 날엔 크림보다 가루 제품이 오래가요.", color:"rgba(245,170,130,.26)", h:.30},
+      {part:"blush",  zoom:"cheek", title:"브론즈 볼",    say:"광대뼈 위를 사선으로 가볍게 쓸어 주세요.",                tip:"햇볕에 그을린 듯 건강해 보이게.", color:"rgba(205,130,95,.24)", size:.9},
+      {part:"lip",    zoom:"lip",   title:"피치 틴트",    say:"입술 안쪽에 바르고 바깥으로 펴 주세요.",                   tip:"틴트는 립스틱보다 더위에 오래가요.", color:"rgba(235,120,100,.30)"}
     ]
   }
 };
