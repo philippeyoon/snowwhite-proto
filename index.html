@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.16</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.17</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -167,11 +167,11 @@ body:not(.debug) #hud{display:none}
 <div id="msg"></div>
 <div id="done"><div class="ring">✓</div><h2>얼굴이 등록되었습니다</h2><p id="doneSub"></p><div id="cmp"><figure><img id="cmpA" alt=""><figcaption>목표 룩</figcaption></figure><figure><img id="cmpB" alt=""><figcaption>지금 내 얼굴</figcaption></figure></div><div id="feel" hidden><p class="q">오늘 화장, 마음에 드세요?</p><div class="fb"><button data-feel="good">마음에 들어요</button><button data-feel="ok">괜찮아요</button><button data-feel="meh">아쉬워요</button></div></div><button id="doneOk">확인</button></div>
 <div id="tryBar"><div class="tt"><b id="tryName"></b><small id="tryBy"></small></div><video id="tryVid" muted loop playsinline hidden></video><p class="th">화면을 누르고 있으면 맨얼굴이 보여요</p><div class="nav"><button id="tryClose">닫기</button><button id="tryGo" class="on">이 룩으로 따라 그리기</button></div></div>
-<div id="handHint">✋ 손을 얼굴에서 떼면 안내선이 다시 보여요</div>
-<div id="handTip"><div class="card"><h3>그리기 전에 꼭 알아 두세요</h3>
-<div class="row"><b>👀</b><div>손을 얼굴에서 <u>떼면</u> 금색 안내선과 색이 보여요<small>먼저 어디에 바를지 눈으로 확인하세요</small></div></div>
-<div class="row"><b>✋</b><div>손을 얼굴에 <u>대면</u> 안내선이 사라져요<small>그리는 동안은 깨끗한 거울이 됩니다 (흰 기준선은 남아요)</small></div></div>
-<div class="row"><b>↩</b><div>안내선이 안 돌아오면 손을 화면 밖으로 완전히 빼 주세요</div></div>
+<div id="handHint">✋ 금색 테두리 안만 칠해 주세요 · 손을 떼면 색이 보여요</div>
+<div id="handTip"><div class="card"><h3>색칠공부처럼 그려요</h3>
+<div class="row"><b>👀</b><div>손을 얼굴에서 <u>떼면</u> 금색 테두리와 색이 보여요<small>먼저 어디에, 어떤 색을 바를지 확인하세요</small></div></div>
+<div class="row"><b>✋</b><div>손을 얼굴에 <u>대면</u> 색은 사라지고 금색 테두리만 남아요<small>테두리 안만 칠하세요. 바른 화장이 그대로 보입니다</small></div></div>
+<div class="row"><b>↩</b><div>색이 다시 안 보이면 손을 화면 밖으로 완전히 빼 주세요</div></div>
 <p class="note">밝은 곳에서 하면 손 인식이 더 정확해요</p>
 <button id="handTipOk" class="on">알겠어요</button></div></div>
 <div id="lookPick"><h3>어떤 룩을 해 볼까요?</h3><div id="lookList"></div><button id="pickClose">닫기</button></div>
@@ -798,11 +798,11 @@ function drawGuides(){
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   const hideFor = performance.now() - HS.nearT;
   if (hideFor < 250) handHintT = performance.now();             // v5.14: 손이 얼굴에 있어 안내선이 숨은 동안 위쪽 안내 표시
-  if (hideFor >= 250){                                        // 손이 얼굴 근처 → 모양·색 숨김 (손을 떼면 0.25초 뒤 다시 표시)
+  if (hideFor >= 250){                                        // 손이 얼굴 근처 → 색은 숨김 (손을 떼면 0.25초 뒤 다시 표시)
     ctx.globalAlpha = Math.min(1, (hideFor-250)/150);
     drawShapes(S, unit);
     ctx.globalAlpha = 1;
-  }
+  } else drawHandOutline(S, unit);                            // v5.17: 손을 대도 지금 칠할 곳의 금색 테두리는 남김 (색칠공부처럼)
   drawRefLines(S, unit);                                      // 흰 기준선은 손이 와도 계속 보임 (그리는 동안의 기준)
   drawMarks(unit);
 }
@@ -1106,6 +1106,25 @@ function drawTurnLabel(o, S, unit, side){
   ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.strokeText("이번 차례", c[0], y); ctx.fillStyle = GOLD; ctx.fillText("이번 차례", c[0], y);
   ctx.restore();
 }
+// v5.17 손이 얼굴에 있는 동안: 색 채움 없이 지금 칠할 부위의 금색 테두리만 (바르는 화장이 가려지지 않게 채움은 빼고 선만)
+//  · 손 고정 모드라서 선은 손 오기 직전 모양 그대로 얼굴 움직임만 따라감 (손 때문에 찌그러지지 않음)
+const HAND_LINE = "rgba(212,180,131,.9)";
+function drawHandOutline(S, unit){
+  if (tryOn) return;
+  if (look){
+    if (lookK < 0) return;
+    const cur = LOOKS[look].steps[lookK];
+    drawOutline(cur, S, unit, undefined, HAND_LINE);
+    return;
+  }
+  const show = k => step === "all" || step === k;
+  const O = part => drawOutline({part, ...DEF[part]}, S, unit, undefined, HAND_LINE);
+  if (show("brow")) O("brow");
+  if (show("eye")){ O("shadow"); O("liner"); }
+  if (show("lip")) O("lip");
+  if (show("cheek")) O("blush");
+  if (show("contour")) O("contour");
+}
 function drawShapes(S, unit){
   if (tryOn){ drawTryOn(S, unit); return; }
   if (look){
@@ -1139,8 +1158,8 @@ function drawShapes(S, unit){
 }
 // 룩의 색으로 테두리 (진하게): 시작 화면에서 모양을 알아보기 쉽게
 const solid = c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, "rgba($1,$2,$3,.9)");
-function drawOutline(o, S, unit, side){
-  ctx.strokeStyle = solid(o.color); ctx.lineWidth = 1.5;
+function drawOutline(o, S, unit, side, col){
+  ctx.strokeStyle = col || solid(o.color); ctx.lineWidth = col ? 2 : 1.5;
   if (o.part === "brow") for (const ol of pick([BROW_R_OL, BROW_L_OL], side)){ poly(ol.map(S), true); ctx.stroke(); }
   else if (o.part === "lip"){ poly(LIPS.map(S), true); ctx.stroke(); }
   else if (o.part === "shadow") for (const [lid, brow] of pick([[LID_R,BROW_R],[LID_L,BROW_L]], side)){
@@ -1499,11 +1518,11 @@ function startLook(id){
 let handHintT = 0;
 setInterval(() => { $("#handHint").classList.toggle("show", performance.now() - handHintT < 400); }, 200);
 function showHandTip(force){
-  let seen = false; try { seen = localStorage.getItem("mop_handtip") === "1"; } catch(_){}
+  let seen = false; try { seen = localStorage.getItem("mop_handtip2") === "1"; } catch(_){}
   if (seen && !force) return;
   $("#handTip").classList.add("show");
 }
-$("#handTipOk").addEventListener("click", () => { $("#handTip").classList.remove("show"); try { localStorage.setItem("mop_handtip", "1"); } catch(_){} });
+$("#handTipOk").addEventListener("click", () => { $("#handTip").classList.remove("show"); try { localStorage.setItem("mop_handtip2", "1"); } catch(_){} });
 
 // ---- 룩 미리보기: 등록 때 찍은 정면 사진에 각 룩의 화장을 모두 올린 그림 ----
 let regShot = null, previews = null;
