@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.10</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.11</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -95,10 +95,10 @@ body:not(.debug) #hud{display:none}
 #lookPick.pv #lookList button{flex-direction:column;align-items:stretch;padding:6px;gap:6px;position:relative}
 #lookPick.pv #lookList img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;display:block}
 #lookPick.pv #lookList small{display:none}
-#lookPick.pv #lookList .free{position:absolute;top:10px;right:10px}
+#lookPick.pv #lookList .free{position:absolute;top:10px;right:10px;font-size:10px;padding:1px 6px}
 #lookList b{display:block;font-weight:600}
 #lookList small{color:var(--dim)}
-#lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px}
+#lookList .free{font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:2px 8px;white-space:nowrap;flex:none}
 #pickClose{width:100%}
 #lookPanel .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 8px}
 #lookPanel .name{color:var(--gold);font-size:13px;letter-spacing:.04em}
@@ -534,7 +534,7 @@ const LOOKS = {
   // 방법 원칙(tip): 얇게 바르고 덧바르기, 양쪽 번갈아, 점 찍고 잇기, 윤곽 먼저
   // 크리에이터 실물(받으면 채움): creator: {name:"이름", photo:"완성 사진 주소", video:"타임랩스 영상 주소", voice:{1:"1단계 녹음 주소", ...}}
   office_natural: {
-    name: "Office Natural", free: true, desc: "매일 출근용, 5단계 · 무료",
+    name: "Office Natural", desc: "매일 출근용, 5단계",
     prep: ["아이브로우 펜슬(갈색)", "피치 톤 섀도", "아이라이너(갈색)", "핑크 블러셔와 브러시", "립 틴트"],
     steps: [
       {part:"brow",   zoom:"brow",   title:"자연스러운 눈썹", say:"금색 띠 안의 빈 곳만 짧은 결로 채워 주세요.",            tip:"왼쪽 조금, 오른쪽 조금 번갈아 그리면 짝짝이가 되지 않아요.", color:"rgba(120,90,65,.25)", w:.06},
@@ -593,7 +593,7 @@ const LOOKS = {
     ]
   },
   xmas_candy_cane: {
-    name: "Candy Cane", xmas: true, free: true, desc: "귀엽고 발랄하게, 5단계 · 무료",
+    name: "Candy Cane", xmas: true, desc: "귀엽고 발랄하게, 5단계",
     prep: ["아이브로우 펜슬", "연핑크 섀도", "갈색 아이라이너", "핑크 블러셔와 브러시", "핑크 틴트"],
     steps: [
       {part:"brow",   zoom:"brow",  title:"일자 느낌 눈썹", say:"금색 띠 안을 둥글고 연하게 채워 주세요.",                tip:"꼬리를 길게 빼지 않아야 귀여워 보여요.", color:"rgba(130,100,75,.25)", w:.065},
@@ -1494,7 +1494,7 @@ function renderLookList(){
   $("#lookPick").classList.toggle("pv", !!pv);
   $("#lookPick h3").textContent = pv ? "내 얼굴에 올려 본 룩이에요. 골라 보세요" : "어떤 룩을 해 볼까요?";
   $("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
-    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small><em class="by">${L.creator ? "by " + L.creator.name : "Mirror Original"}</em></span>${L.free ? '<span class="free">FREE</span>' : ""}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
+    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small>${L.creator ? `<em class="by">by ${L.creator.name}</em>` : ""}</span>${L.creator ? "" : '<span class="free">Mirror Original</span>'}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
 }
 function openLookPick(){
   if (regShot && !previews) previews = buildPreviews();
