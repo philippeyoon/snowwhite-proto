@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.9</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.10</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -1494,7 +1494,7 @@ function renderLookList(){
   $("#lookPick").classList.toggle("pv", !!pv);
   $("#lookPick h3").textContent = pv ? "내 얼굴에 올려 본 룩이에요. 골라 보세요" : "어떤 룩을 해 볼까요?";
   $("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
-    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small><em class="by">${L.creator ? "by " + L.creator.name : "크리에이터 실물 사진·영상 준비 중"}</em></span>${L.free ? '<span class="free">FREE</span>' : ""}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
+    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small><em class="by">${L.creator ? "by " + L.creator.name : "Mirror Original"}</em></span>${L.free ? '<span class="free">FREE</span>' : ""}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
 }
 function openLookPick(){
   if (regShot && !previews) previews = buildPreviews();
@@ -1512,7 +1512,7 @@ function startTry(id){
   tryOn = id; $("#lookPick").classList.remove("show");
   const L = LOOKS[id], c = L.creator;
   $("#tryName").textContent = L.name + " 입어보기";
-  $("#tryBy").textContent = c ? "by " + c.name : "크리에이터 실물 사진·영상 준비 중";
+  $("#tryBy").textContent = c ? "by " + c.name : "Mirror Original";
   const v = $("#tryVid"); if (c && c.video){ v.src = c.video; v.hidden = false; v.play().catch(() => {}); } else { v.removeAttribute("src"); v.hidden = true; }
   $("#tryBar").classList.add("show");
 }
