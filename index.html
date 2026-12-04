@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.20</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.21</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -358,22 +358,41 @@ function process(now){
     const cm = dmin / pxPerCm; HS.cm = cm;   // 어느 쪽을 그렸는지는 아래 '획 세기'의 투표로만 정함
     // 기준 하나: 얼굴에서 2cm 안이면 숨김, 2cm 밖이면 표시
     if (cm < 2) { HS.near = true; HS.nearT = now; marks = []; } else HS.near = false;
-    // 한 번 그리기(획) 세기: 손이 0.4초 이상 얼굴에 있다가 0.5초 넘게 떨어져야 1회 (손 인식이 잠깐 끊겨도 같은 획으로)
-    //  · 어느 쪽인지는 그리는 동안 매 프레임 붓 잡은 곳(엄지·검지 끝)이 얼굴 가운데선(코끝)의 어느 쪽인지 투표해서 많은 쪽
+    // 한 번 그리기(획) 세기 (v5.21 개선)
+    //  ① 붓 움직임: 손이 얼굴에 있는 동안 붓 잡은 곳(엄지·검지 끝)이 1cm 넘게 움직였다가 방향을 반대로 틀면 1회
+    //     — 바를 때 손이 얼굴 앞에 계속 있어서(화면상 얼굴과 겹침) '손 떼기'만으로는 획이 거의 안 나뉘던 문제 해결
+    //  ② 손 떼기: 손이 0.3초 넘게 떨어지면 남은 움직임(0.5cm 이상, 또는 움직임으로 센 게 없으면 0.3초 이상 닿음)을 1회
+    //  · 어느 쪽인지는 그 획 동안 붓 위치가 얼굴 가운데선(코끝)의 어느 쪽에 많았는지로 정함
+    const countStroke = S0 => {
+      if (S0.v.R + S0.v.L === 0 || now - S0.lastCount < 250) return false;
+      const sd = S0.v.R >= S0.v.L ? "R" : "L";
+      HS.side = sd; onStroke(sd);
+      S0.v = {R:0, L:0}; S0.trav = 0; S0.lastCount = now; S0.n++;
+      return true;
+    };
     if (HS.near){
-      if (!HS.stroke) HS.stroke = {t0: now, away: null, v: {R:0, L:0}};
-      HS.stroke.away = null;
+      if (!HS.stroke) HS.stroke = {t0: now, away: null, v: {R:0, L:0}, anchor: null, dir: null, trav: 0, lastCount: -1e9, n: 0};
+      const S0 = HS.stroke; S0.away = null;
       if (HS.tips.length){
         const tip = HS.tips.reduce((a,q) => Math.hypot(q[0]-cx, q[1]-cy) < Math.hypot(a[0]-cx, a[1]-cy) ? q : a);
-        HS.stroke.v[(tip[0] < P[1][0]) === (P[33][0] < P[263][0]) ? "R" : "L"]++;   // 영상에서 사람 오른쪽 = 33번 쪽
+        S0.v[(tip[0] < P[1][0]) === (P[33][0] < P[263][0]) ? "R" : "L"]++;   // 영상에서 사람 오른쪽 = 33번 쪽
+        const tc = [tip[0]/pxPerCm, tip[1]/pxPerCm];                        // cm 단위 붓 위치
+        if (!S0.anchor) S0.anchor = tc;
+        else {
+          const dx = tc[0]-S0.anchor[0], dy = tc[1]-S0.anchor[1], d = Math.hypot(dx, dy);
+          if (d > 4) S0.anchor = tc;                                        // 인식이 튄 값은 버림
+          else if (d > .25){                                                // 작은 떨림(0.25cm 미만)은 무시
+            const dir = [dx/d, dy/d];
+            if (S0.dir && dir[0]*S0.dir[0] + dir[1]*S0.dir[1] < -.3 && S0.trav >= 1) countStroke(S0);   // 방향 반대 = 한 번 칠함
+            S0.trav += d; S0.dir = dir; S0.anchor = tc;
+          }
+        }
       }
     } else if (HS.stroke){
-      if (HS.stroke.away === null) HS.stroke.away = now;
-      else if (now - HS.stroke.away > 500){
-        if (HS.stroke.away - HS.stroke.t0 >= 400 && HS.stroke.v.R + HS.stroke.v.L > 0){
-          const sd = HS.stroke.v.R >= HS.stroke.v.L ? "R" : "L";
-          HS.side = sd; onStroke(sd);
-        }
+      const S0 = HS.stroke;
+      if (S0.away === null) S0.away = now;
+      else if (now - S0.away > 300){
+        if (S0.n ? S0.trav >= .5 : S0.away - S0.t0 >= 300) countStroke(S0);
         HS.stroke = null;
       }
     }
