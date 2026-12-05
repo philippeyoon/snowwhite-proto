@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Mirror Mirror on the Phone · 시제품 v5.29</title>
+<title>Mirror Mirror on the Phone · 시제품 v5.30</title>
 <style>
 /* 백설공주 D-1 기술 검증용 시제품: 얼굴 위 가이드선, 손 가림 대응, 부위 확대 */
 :root{--bg:#0b0b0c;--ink:#f3efe6;--gold:#d4b483;--dim:#8d877b}
@@ -96,6 +96,10 @@ body:not(.debug) #hud{display:none}
 #lookPick.pv #lookList img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;display:block}
 #lookPick.pv #lookList small{display:none}
 #lookPick.pv #lookList .free{position:absolute;top:10px;right:10px;font-size:10px;padding:1px 6px}
+/* v5.30 핸드폰 미리보기: 룩 이름은 사진 아래 왼쪽 위에서 시작(줄 수가 달라도 가지런히), 입어보기는 칸 가운데 */
+#lookPick.pv #lookList button[data-look]{justify-content:flex-start}
+#lookPick.pv #lookList button[data-look] > span{text-align:left;align-self:stretch}
+#lookPick.pv #lookList .try{justify-content:center;align-items:center;text-align:center}
 #lookList b{display:block;font-weight:600}
 #lookList small{color:var(--dim)}
 #lookList .lk.last > button[data-look]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
@@ -1661,7 +1665,7 @@ function renderLookList(){
   $("#lookPick").classList.toggle("pv", !!pv);
   $("#lookPick h3").textContent = pv ? "내 얼굴에 올려 본 룩이에요. 골라 보세요" : "어떤 룩을 해 볼까요?";
   $("#lookList").innerHTML = Object.entries(LOOKS).map(([id, L]) =>
-    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small>${L.creator ? `<em class="by">by ${L.creator.name}</em>` : ""}</span>${L.creator ? "" : '<span class="free">Mirror Original</span>'}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
+    `<div class="lk"><button data-look="${id}">${L.creator && L.creator.photo ? `<img src="${L.creator.photo}" alt="">` : pv ? `<img src="${pv[id]}" alt="">` : ""}<span><b>${L.name}</b><small>${L.desc}</small>${L.creator ? `<em class="by">by ${L.creator.name}</em>` : ""}</span>${L.creator ? "" : '<span class="free">MMOP Original</span>'}</button><button class="try" data-try="${id}">입어보기</button></div>`).join("");
 }
 function openLookPick(){
   if (regShot && !previews) previews = buildPreviews();
@@ -1684,7 +1688,7 @@ function startTry(id){
   tryOn = id; $("#lookPick").classList.remove("show");
   const L = LOOKS[id], c = L.creator;
   $("#tryName").textContent = L.name + " 입어보기";
-  $("#tryBy").textContent = c ? "by " + c.name : "Mirror Original";
+  $("#tryBy").textContent = c ? "by " + c.name : "MMOP Original";
   const v = $("#tryVid"); if (c && c.video){ v.src = c.video; v.hidden = false; v.play().catch(() => {}); } else { v.removeAttribute("src"); v.hidden = true; }
   $("#tryBar").classList.add("show");
 }
